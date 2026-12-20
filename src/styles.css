@@ -161,7 +161,7 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .ex-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
 @media (min-width: 560px) { .ex-grid { grid-template-columns: repeat(3, 1fr); } }
 .ex-card { background: var(--card); border-radius: 20px; overflow: hidden; text-align: left; box-shadow: var(--shadow); display: flex; flex-direction: column; }
-.ex-card-fig { background: var(--fig-card); padding: 8px 8px 0; aspect-ratio: 200 / 150; }
+.ex-card-fig { background: var(--fig-card); width: 100%; aspect-ratio: 1; flex: none; }
 .ex-card-body { position: relative; padding: 10px 12px 12px; }
 .ex-card h3 { font-size: 16px; font-weight: 750; }
 .ex-card-meta { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
@@ -498,7 +498,7 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .exercise-demo{width:100%;min-width:0}.demo-mode{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 4px 10px;color:#43574a;font-size:13px}.demo-mode>div{display:flex;gap:5px}.demo-mode button{border:1px solid #b9c7ba;background:#ffffffd9;color:#294739;border-radius:10px;padding:7px 9px;font:inherit;min-height:36px}.movement-frame{display:block;width:100%;height:470px;border:0;border-radius:18px;background:#e9eee5}.demo-stage:has(.movement-frame){padding-bottom:12px}.demo-stage:has(.movement-frame)>.speed-btn{position:static;display:block;margin:10px 0 0 auto}.demo-fallback{color:#5f5a42;font-size:13px;padding:0 4px}.wk-fig:has(.exercise-demo){width:min(90vw,360px);padding:10px}.exercise-demo.compact .movement-frame{height:300px}.exercise-demo.compact .demo-mode{font-size:12px;padding-bottom:6px}@media(max-height:760px){.exercise-demo.compact .movement-frame{height:230px}.wk-fig:has(.exercise-demo){width:min(78vw,300px)}}@media(min-width:700px){.movement-frame{height:530px}}
 
 .demo-targets{margin:0 3px 8px;font-size:12px;line-height:1.55;color:#49584f}.demo-targets span{display:block}.demo-targets span:first-child{color:#a52d23}.demo-targets span:last-child{color:#86501f}
-.figure-thumbnail{display:block;height:100%;max-height:100%;object-fit:contain;aspect-ratio:216/220}.figure-thumbnail.muted-muscles{filter:saturate(.3)}.ex-card-fig .figure-thumbnail{height:100%;width:100%}.wk-next-fig .figure-thumbnail{height:64px}.demo-unavailable{min-height:200px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;color:#40594b;background:#e9eee5;border-radius:18px;padding:24px;gap:6px;font-size:14px}.demo-unavailable p{margin:0}.demo-unavailable button{margin-top:12px;border:1px solid #b6c9b9;border-radius:12px;background:white;color:#294d3d;padding:11px 16px;font:inherit}
+.figure-thumbnail{display:block;height:100%;max-height:100%;object-fit:contain;aspect-ratio:216/220}.figure-thumbnail.muted-muscles{filter:saturate(.3)}.ex-card-fig .figure-thumbnail{position:absolute;inset:0;height:100%;width:100%;padding:3px}.wk-next-fig .figure-thumbnail{height:64px}.demo-unavailable{min-height:200px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;color:#40594b;background:#e9eee5;border-radius:18px;padding:24px;gap:6px;font-size:14px}.demo-unavailable p{margin:0}.demo-unavailable button{margin-top:12px;border:1px solid #b6c9b9;border-radius:12px;background:white;color:#294d3d;padding:11px 16px;font:inherit}
 
 /* dumbbell weight stepper (workout) */
 .wk-kg { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 2px 0 6px; }
