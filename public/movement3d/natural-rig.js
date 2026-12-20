@@ -33,7 +33,7 @@ export function createNaturalRig(model){
   function crossedChestArms(up){
     const forward=V(1,0,0).cross(up).normalize(),chest=world(bones.Spine2);
     for(const h of hands){
-      const target=chest.clone().addScaledVector(up,.170+(h.s>0?.015:0)).addScaledVector(forward,h.s>0?.210:.145).add(V(-h.s*.110,0,0));
+      const target=chest.clone().addScaledVector(up,.170+(h.s>0? .015:0)).addScaledVector(forward,h.s>0? .210:.145).add(V(-h.s*.110,0,0));
       solve(h,target,V(h.s,0,0).addScaledVector(up,-.65).addScaledVector(forward,.12),h.side+'Arm',h.side+'ForeArm',h.side+'Hand');
       // Constrain both finger direction AND palm normal in the chest frame.
       // A single-vector aim leaves wrist roll undetermined as the torso curls.
@@ -170,7 +170,7 @@ export function createNaturalRig(model){
     }
     const mid=exercise==='dbbridge'?world(bones.Hips).add(V(0,.15,0)):world(hands[0].end).add(world(hands[1].end)).multiplyScalar(.5);
     for(const h of hands){
-      h.target.copy(mid).add(V(h.s*.045,0,0));solve(h,h.target,V(-h.s*.35,-1,exercise==='dbtricep'?.35:-.35),h.side+'Arm',h.side+'ForeArm',h.side+'Hand');
+      h.target.copy(mid).add(V(h.s*.045,0,0));solve(h,h.target,V(-h.s*.35,-1,exercise==='dbtricep'? .35:-.35),h.side+'Arm',h.side+'ForeArm',h.side+'Hand');
     }
     const finger=hands.reduce((v,h)=>v.add(world(h.end).sub(world(h.lower)).normalize()),V());finger.x=0;finger.normalize();
     const palm=finger.clone().cross(V(1,0,0)).normalize();
@@ -204,16 +204,8 @@ export function createNaturalRig(model){
     if(['bicycle','sidecrunch'].includes(exercise)){handsBesideHead();return;}
     if(exercise==='kickclap'){kickClap(t);return;}
     if(exercise==='sidelunge'){chestHandsTogether(direction(f,f.axis));return;}
-    if(['dbgoblet','dbtricep','dbbridge'].includes(exercise)){sharedGrip();return;}
-    if(exercise==='dbrenegade'){
-      for(const h of hands){
-        const target=world(h.end),support=1-T.MathUtils.smoothstep(target.y,.15,.35);target.y+=.19*support;
-        solve(h,target,V(h.s*.35,0,-1),h.side+'Arm',h.side+'ForeArm',h.side+'Hand');
-        const fore=world(h.end).sub(world(h.lower)).normalize(),palm=V(-h.s,0,0),finger=fore.clone();
-        orientSegment(h.side+'ForeArm',h.side+'Hand',fore,palm);orientSegment(h.side+'Hand',h.side+'HandMiddle1',finger,palm);closeFist(h,palm);
-      }
-      return;
-    }
+    if(exercise==='dbtricep'){overheadExtension(t);return;}
+    if(['dbgoblet','dbbridge'].includes(exercise)){sharedGrip();return;}
     for(const h of hands){
       const l=f['arm'+(h.side==='Left'?'N':'F')],fore=world(h.end).sub(world(h.lower)).normalize();resetDigits(h);
       const contact=l.hand==='flat'?T.MathUtils.smoothstep(.36-world(h.end).y,0,.20):0;
@@ -258,7 +250,7 @@ export function createNaturalRig(model){
         const angle=f.front?l.toe*.85:T.MathUtils.clamp((90-l.ea)*rad,-1.2,1.3);
         rotateWorld(chain.foot,new T.Quaternion().setFromAxisAngle(V(1,0,0),angle).multiply(chain.footQ));
       }else{
-        const finger=direction(f,[Math.sin(l.ea*rad)*l.fc,Math.cos(l.ea*rad)],f.front?.15:0);aim(side+'Hand',side+'HandMiddle1',finger);
+        const finger=direction(f,[Math.sin(l.ea*rad)*l.fc,Math.cos(l.ea*rad)],f.front? .15:0);aim(side+'Hand',side+'HandMiddle1',finger);
       }
     }
     if(exercise==='crunch'||exercise==='situp')crossedChestArms(up);
@@ -280,7 +272,8 @@ export function createNaturalRig(model){
     if(exercise==='pullup'||exercise==='dips'){
       for(const h of hands){const l=f['arm'+(h.side==='Left'?'N':'F')];h.target.copy(f.front?V((l.end[0]-100)*pointScale,(128-l.end[1])*pointScale,0):V(h.s*.21,(128-l.end[1])*pointScale+.025,(l.end[0]-100)*pointScale));if(exercise==='pullup'){h.target.y-=.065;h.target.z=-.025;}else{h.target.z=-.49;}solve(h,h.target,exercise==='pullup'?V(h.s,0,-.3):V(h.s*.2,0,-1),h.side+'Arm',h.side+'ForeArm',h.side+'Hand');}
     }
-    finishHands(f,t);model.updateMatrixWorld(true);raiseAboveFloor(root,up);model.updateMatrixWorld(true);
+    finishHands(f,t);model.updateMatrixWorld(true);raiseAboveFloor(root,up);
+    model.updateMatrixWorld(true);
   }
   // Whole-body strength poses replace projected 2D keyframes for these references.
   function strengthDepth(t){
@@ -303,7 +296,7 @@ export function createNaturalRig(model){
       const seconds=t*10.8,path=carryPath(seconds),yawQ=new T.Quaternion().setFromAxisAngle(up,path.yaw),inverse=yawQ.clone().invert();
       let rootY=standingY;
       for(const f of feet){
-        const offset=f.s>0?.5:0,cycle=seconds/1.8+offset,n=Math.floor(cycle),phase=cycle-n,start=(n-offset)*1.8;
+        const offset=f.s>0? .5:0,cycle=seconds/1.8+offset,n=Math.floor(cycle),phase=cycle-n,start=(n-offset)*1.8;
         const contact=when=>{const p=carryPath(when+.54),v=V(f.s*.14,.074,0).applyAxisAngle(up,p.yaw);v.z+=p.z;return {point:v,yaw:p.yaw};};
         const a=contact(start),b=contact(start+1.8),swing=T.MathUtils.clamp((phase-.60)/.40,0,1),ease=swing*swing*swing*(10-15*swing+6*swing*swing);
         const p=a.point.clone().lerp(b.point,ease);p.y+=.065*Math.sin(Math.PI*swing);
@@ -316,11 +309,11 @@ export function createNaturalRig(model){
       for(const h of hands){const shoulder=world(h.upper);h.target.copy(shoulder).add(V(h.s*.02,-(h.L1+h.L2-.014),.015));solve(h,h.target,V(h.s*.2,0,1),h.side+'Arm',h.side+'ForeArm',h.side+'Hand');const fore=world(h.end).sub(world(h.lower)).normalize(),palm=V(-h.s,0,0);orientSegment(h.side+'ForeArm',h.side+'Hand',fore,palm);orientSegment(h.side+'Hand',h.side+'HandMiddle1',fore,palm);closeFist(h,palm);}
       const hips=bones.Hips;hips.position.copy(hips.parent.worldToLocal(V(0,rootY,path.z)));rotateWorld(hips,yawQ.multiply(hips.getWorldQuaternion(new T.Quaternion())));model.updateMatrixWorld(true);return;
     }
-    const q=strengthDepth(t),goblet=exercise==='dbgoblet',tilt=(goblet?.24:1.05)*q,root=V(0,goblet?lerp(standingY,.60,q):standingY-.065*q,goblet?-.14*q:-.15*q);
+    const q=strengthDepth(t),goblet=exercise==='dbgoblet',tilt=(goblet? .24:1.05)*q,root=V(0,goblet?lerp(standingY,.60,q):standingY-.065*q,goblet?-.14*q:-.15*q);
     const spineUp=V(0,Math.cos(tilt),Math.sin(tilt));rootAt(root,spineUp);
     if(!goblet){const hip=world(f0.upper),kneeZ=-.048+f0.L2*Math.sin(.10),kneeY=.074+f0.L2*Math.cos(.10),dz=hip.z-kneeZ,dx=hip.x-f0.s*.14;root.y+=kneeY+Math.sqrt(Math.max(.01,f0.L1*f0.L1-dz*dz-dx*dx))-hip.y;rootAt(root,spineUp);}
     torso(spineUp,V(0,Math.cos(tilt*.8),Math.sin(tilt*.8)));
-    for(const f of feet){f.target.set(f.s*(goblet?.23:.14),.074,-.048);solve(f,f.target,V(f.s*(goblet?.24:.06),0,1),f.side+'UpLeg',f.side+'Leg',f.side+'Foot');rotateWorld(f.foot,new T.Quaternion().setFromAxisAngle(up,goblet?f.s*.16:0).multiply(f.footQ));}
+    for(const f of feet){f.target.set(f.s*(goblet? .23:.14),.074,-.048);solve(f,f.target,V(f.s*(goblet? .24:.06),0,1),f.side+'UpLeg',f.side+'Leg',f.side+'Foot');rotateWorld(f.foot,new T.Quaternion().setFromAxisAngle(up,goblet?f.s*.16:0).multiply(f.footQ));}
     if(goblet)sharedGrip();
     else for(const h of hands){const shoulder=world(h.upper);h.target.copy(shoulder).add(V(h.s*.025,-(h.L1+h.L2-.008),.035));solve(h,h.target,V(h.s*.2,0,1),h.side+'Arm',h.side+'ForeArm',h.side+'Hand');const fore=world(h.end).sub(world(h.lower)).normalize(),palm=V(0,0,-1);orientSegment(h.side+'ForeArm',h.side+'Hand',fore,palm);orientSegment(h.side+'Hand',h.side+'HandMiddle1',fore,palm);closeFist(h,palm);}
     applyFault();model.updateMatrixWorld(true);
@@ -355,9 +348,213 @@ export function createNaturalRig(model){
     }
     model.updateMatrixWorld(true);
   }
-  function plankPress(q){
+  // Keep floor contacts in model space instead of inferring them from 2D keyframes.
+  function floorHand(h,dir=V(0,.083,1)){
+    orientSegment(h.side+'Hand',h.side+'HandMiddle1',dir,V(0,-1,0));
+    // The thumb in the relaxed bind pose points below a planted palm.
+    for(const j of [1,2])aim(h.side+'HandThumb'+j,h.side+'HandThumb'+(j+1),V(-h.s*.84,-.075,.66));
+  }
+  function burpee(t){
+    // Plant wrists before the feet leave, and release only after the feet return.
+    const ss=T.MathUtils.smoothstep,down=ss(t,.01,.225)-ss(t,.655,.814);
+    const back=ss(t,.225,.395)-ss(t,.465,.655);
+    const air=ss(t,.79,.863)-ss(t,.863,.945);
+    const land=ss(t,.90,.95)-ss(t,.95,1);
+    const jump=ss(t,.689,.85)-ss(t,.85,1);
+    const pass=Math.sin(Math.PI*back),hip=.94-.577*down+.043*back+.108*pass+.14*air-.056*land;
+    const angle=1.23*down+.109*back+.215*pass+.09*land;
+    const up=V(0,Math.cos(angle),Math.sin(angle));
+    rootAt(V(0,hip,-.265*down-.074*back),up);torso(up);
+    for(const f of feet){
+      const y=.074+.125*back+.127*pass+.14*air;
+      f.target.set(f.s*(.158-.045*back),y,-.048-1.162*back);
+      solve(f,f.target,V(f.s*(.3-.22*back),-back,1-.72*back),f.side+'UpLeg',f.side+'Leg',f.side+'Foot');
+      rotateWorld(f.foot,new T.Quaternion().setFromAxisAngle(V(1,0,0),.92*back).multiply(f.footQ));
+    }
+    for(const h of hands){
+      const a=.13+2.78*jump;
+      const target=world(h.upper).add(V(h.s*.054,-.516*Math.cos(a),.516*Math.sin(a)));
+      const plant=ss(down,.03,1);
+      target.lerp(V(h.s*.244,.032,.167),plant);
+      solve(h,target,V(h.s*.55,-.9*Math.sin(a),-Math.cos(a)),h.side+'Arm',h.side+'ForeArm',h.side+'Hand');
+      const dir=world(h.end).sub(world(h.lower)).normalize(),palm=V(-h.s,0,0);
+      orientSegment(h.side+'ForeArm',h.side+'Hand',dir,palm);
+      orientSegment(h.side+'Hand',h.side+'HandMiddle1',dir,palm);
+      const neutral=h.end.getWorldQuaternion(new T.Quaternion());
+      floorHand(h);
+      const flat=h.end.getWorldQuaternion(new T.Quaternion());
+      rotateWorld(h.end,neutral.slerp(flat,ss(plant,0,.75)));
+    }
+  }
+  function proneRaise(t){
+    const lift=T.MathUtils.smoothstep(Math.min(t,1-t),.04,.32);
+    const up=V(0,.014+.185*lift,1).normalize();
+    rootAt(V(0,.128,0),V(0,0,1));torso(up);
+    for(const f of feet){
+      aim(f.side+'UpLeg',f.side+'Leg',V(f.s*.035,-.09+.246*lift,-1));
+      aim(f.side+'Leg',f.side+'Foot',V(0,.014+.17*lift,-1));
+      rotateWorld(f.foot,new T.Quaternion().setFromAxisAngle(V(1,0,0),2.97).multiply(f.footQ));
+    }
+    for(const h of hands){
+      const dir=V(0,-.185+.388*lift,1).normalize();
+      aim(h.side+'Arm',h.side+'ForeArm',dir);
+      aim(h.side+'ForeArm',h.side+'Hand',dir);
+      floorHand(h,V(0,.08+.116*lift,1));
+    }
+    model.updateMatrixWorld(true);
+    let min=Infinity;
+    for(const {mesh,indices} of floorSamples)for(const i of indices)min=Math.min(min,mesh.getVertexPosition(i,V()).applyMatrix4(mesh.matrixWorld).y);
+    rootAt(V(0,.131-min,0),V(0,0,1));
+  }
+  function rowSupport(t){
+    // The plate radius is in metres. The wrist sits above the grip centre.
+    const radius=hands[0].end.children.find(o=>o.userData.rowRadius!=null)?.userData.rowRadius?? .046;
+    const wrist=.117+radius,hip=.478+radius*.61,up=V(0,(hip-.199)/.84,1).normalize();
+    rootAt(V(0,hip,0),up);torso(up);
+    for(const f of feet){
+      f.target.set(f.s*.311,.199,-Math.sqrt((f.L1+f.L2-.002)**2-(hip+.009-.199)**2-.198**2));
+      solve(f,f.target,V(0,-1,.1),f.side+'UpLeg',f.side+'Leg',f.side+'Foot');
+      rotateWorld(f.foot,new T.Quaternion().setFromAxisAngle(V(1,0,0),.92).multiply(f.footQ));
+    }
+    for(const h of hands){
+      const pull=Math.max(0,h.s*Math.sin(2*Math.PI*t))**2;
+      const start=world(h.upper).add(V(h.s*.035,0,0));
+      start.y=wrist;
+      const end=world(h.upper).add(V(h.s*.093,-.094,-.29));
+      h.target.copy(start.lerp(end,pull));
+      solve(h,h.target,V(h.s*.27,.28,-1),h.side+'Arm',h.side+'ForeArm',h.side+'Hand');
+      const fore=world(h.end).sub(world(h.lower)).normalize(),palm=V(-h.s,0,0);
+      const grip=V(0,-1,0).lerp(fore,pull).normalize();
+      orientSegment(h.side+'ForeArm',h.side+'Hand',fore,palm);
+      orientSegment(h.side+'Hand',h.side+'HandMiddle1',grip,palm);closeFist(h,palm);
+    }
+  }
+  function hipHand(h){
+    const target=world(bones.Hips).add(V(h.s*.19,.15,.022));
+    solve(h,target,V(h.s,0,-.35),h.side+'Arm',h.side+'ForeArm',h.side+'Hand');
+    const fore=world(h.end).sub(world(h.lower)).normalize(),palm=V(-h.s,-.3,0);
+    orientSegment(h.side+'ForeArm',h.side+'Hand',fore,palm);
+    orientSegment(h.side+'Hand',h.side+'HandMiddle1',fore,palm);relaxDigits(h,palm,.09);
+  }
+  function standingCycle(t){
+    const phase=t*2%1,s=(t<.5)!==flipped?1:-1,ss=T.MathUtils.smoothstep;
+    const arc=Math.sin(Math.PI*phase)**2;
+    const reverse=exercise==='dbrevlunge',lunge=exercise==='lunge'||reverse,bend=exercise==='sidebend',butt=exercise==='buttkick';
+    const step=ss(Math.min(phase,1-phase),.015,.255);
+    const low=ss(Math.min(phase,1-phase),.25,.46);
+    const lift=ss(Math.min(phase,1-phase),.08,.45);
+    const reach=ss(Math.min(phase,1-phase),0,.36);
+    const lean=bend?ss(Math.min(phase,1-phase),.15,.34):0;
+    const tilt=bend?-.33*s*lean:lunge||butt?0:-s*.08*lift;
+    const up=V(Math.sin(tilt),Math.cos(tilt),lunge? .10*low:0).normalize();
+    const x=bend?s*.042*lean:lunge?0:-s*.066*arc;
+    const z=lunge?((reverse?-.48:.45)*step+.13*low*faultAmt):0;
+    const y=lunge? .946-.139*step-.274*low:butt? .938+.022*arc:.945;
+    rootAt(V(x,y,z),V(0,1,0));torso(up,up);
+    for(const f of feet){
+      const main=f.s===s,heel=lunge&&!main?step:0;
+      const fwd=lunge&&(reverse?!main:main)?step:0;
+      const pos=V(f.s*.138,.074+.098*heel+.085*Math.sin(Math.PI*fwd),-.048+(reverse?-.93:.93)*fwd);
+      if(heel)pos.y+=.005*Math.sin(Math.PI*heel);
+      if(!bend&&!lunge&&main){
+        const rotation=(butt?2.08*arc:.64*lift);
+        const hip=world(f.upper);
+        const goal=butt?hip.add(V(0,-f.L1-f.L2*Math.cos(rotation),-f.L2*Math.sin(rotation))):
+          hip.add(V(s*.885*Math.sin(rotation),-.885*Math.cos(rotation),-.03));
+        pos.lerp(goal,ss(butt?arc:lift,0,.25));pos.y=Math.max(butt? .074+.17*arc*arc:.074,pos.y);
+      }
+      solve(f,pos,V(f.s*.09,0,1),f.side+'UpLeg',f.side+'Leg',f.side+'Foot');
+      const roll=butt&&main?1.75*arc*arc:.60*heel;
+      const toe=new T.Quaternion().setFromAxisAngle(V(1,0,0),roll);
+      if(main&&!butt&&!lunge&&!bend)toe.setFromAxisAngle(V(0,0,1),s*.64*lift);
+      rotateWorld(f.foot,toe.multiply(f.footQ));
+    }
+    for(const h of hands){
+      if(reverse){
+        const dir=V(h.s*.025,-1,.09),palm=V(-h.s,0,0);
+        aim(h.side+'Arm',h.side+'ForeArm',V(h.s*.16,-1,-.035));
+        orientSegment(h.side+'ForeArm',h.side+'Hand',dir,palm);
+        orientSegment(h.side+'Hand',h.side+'HandMiddle1',dir,palm);
+        closeFist(h,palm);continue;
+      }
+      if(butt){
+        const a=.1+s*h.s*.55*arc,dir=V(0,-Math.cos(a+1.46),Math.sin(a+1.46)),palm=V(-h.s,0,0);
+        aim(h.side+'Arm',h.side+'ForeArm',V(h.s*.13,-Math.cos(a),Math.sin(a)));
+        orientSegment(h.side+'ForeArm',h.side+'Hand',dir,palm);
+        orientSegment(h.side+'Hand',h.side+'HandMiddle1',dir,palm);closeFist(h,palm);continue;
+      }
+      if(!bend||h.s!==s||reach===0){hipHand(h);continue;}
+      // Sweep through the outside of the body, blending from the hip pose.
+      hipHand(h);
+      const baseArm=world(h.lower).sub(world(h.upper)).normalize();
+      const baseFore=world(h.end).sub(world(h.lower)).normalize();
+      const a=lerp(Math.atan2(s*baseArm.x,-baseArm.y),3.02,reach)+.32*lean;
+      const b=lerp(Math.atan2(s*baseFore.x,-baseFore.y),3.17,reach)+.32*lean;
+      const palm=V(-s,-.3,0).lerp(V(0,0,1),T.MathUtils.smoothstep(reach,0,.52));
+      const fore=V(s*Math.sin(b),-Math.cos(b),lerp(baseFore.z,.06,reach));
+      aim(h.side+'Arm',h.side+'ForeArm',V(s*Math.sin(a),-Math.cos(a),lerp(baseArm.z,.04,reach)));
+      orientSegment(h.side+'ForeArm',h.side+'Hand',fore,palm);
+      orientSegment(h.side+'Hand',h.side+'HandMiddle1',fore,palm);relaxDigits(h,palm,.09);
+    }
+  }
+  function sideSupport(){
+    const up=V(1,.287,0).normalize(),frame=new T.Quaternion().setFromUnitVectors(V(0,1,0),up);
+    rootAt(V(0,.366,0),up);torso(up);
+    for(const f of feet){
+      const d=up.clone().negate().add(V(0,f.s*.071,0));
+      aimInFrame(f.side+'UpLeg',f.side+'Leg',d.clone().add(V(0,0,.033)),frame);
+      aimInFrame(f.side+'Leg',f.side+'Foot',d.clone().add(V(0,0,-.033)),frame);
+      rotateWorld(f.foot,frame.clone().multiply(f.footQ));
+    }
+    for(const h of hands){
+      const support=h.s>0;
+      aimInFrame(h.side+'Arm',h.side+'ForeArm',V(0,-h.s,0),frame);
+      const fore=support?V(0,-.05,1):V(0,1,0);
+      aimInFrame(h.side+'ForeArm',h.side+'Hand',fore,frame);
+      if(support)floorHand(h);
+      else orientSegment(h.side+'Hand',h.side+'HandMiddle1',fore,V(0,0,1));
+    }
+  }
+  function birdDog(t){
+    const cycle=t*2,phase=cycle%1,side=cycle<1?-1:1;
+    const k=T.MathUtils.smoothstep(Math.min(phase,1-phase),.035,.29);
+    const up=V(0,.174,1).normalize();
+    rootAt(V(0,.465,0),up);torso(up);
+    for(const f of feet){
+      const reach=f.s===side?0:k;
+      const a=reach*1.56;
+      aim(f.side+'UpLeg',f.side+'Leg',V(0,-Math.cos(a),-Math.sin(a)));
+      const b=.032+.37*(1-reach);
+      aim(f.side+'Leg',f.side+'Foot',V(0,Math.sin(b),-Math.cos(b)));
+      rotateWorld(f.foot,new T.Quaternion().setFromAxisAngle(V(1,0,0),1.07+.22*reach).multiply(f.footQ));
+    }
+    for(const h of hands){
+      const reach=h.s===side?k:0;
+      const a=reach*1.61,fore=V(0,-Math.cos(a+.064),Math.sin(a+.064));
+      aim(h.side+'Arm',h.side+'ForeArm',V(h.s*.025,-Math.cos(a-.064),Math.sin(a-.064)));
+      orientSegment(h.side+'ForeArm',h.side+'Hand',fore,V(0,-Math.sin(a+.064),-Math.cos(a+.064)));
+      floorHand(h,V(0,.083+.03*reach,1));
+    }
+  }
+  function overheadExtension(t){
+    // Shared handle stays centred, with both elbows outside the head.
+    const a=.12+1.98*strengthDepth(t);
+    const finger=V(0,Math.cos(a),-Math.sin(a)),palm=finger.clone().cross(V(1,0,0)).normalize();
+    for(const h of hands){
+      const upper=V(-h.s*.048,Math.sqrt(h.L1**2-.048**2-.018**2),-.018);
+      aim(h.side+'Arm',h.side+'ForeArm',upper);
+      const x=h.s*.045-world(h.lower).x;
+      const fore=finger.clone().multiplyScalar(Math.sqrt(h.L2**2-x*x));fore.x=x;
+      orientSegment(h.side+'ForeArm',h.side+'Hand',fore,palm);
+      orientSegment(h.side+'Hand',h.side+'HandMiddle1',finger,palm);
+      closeFist(h,palm);
+    }
+  }
+  function plankPress(q,t=0){
+    const plank=exercise==='plank',diamond=exercise==='diamond',climber=exercise==='climber';
+
     // Anchor the toes. Derive hip travel from the leg length and inclination.
-    const ankle=.199,hipY=lerp(.406,.216,q),sag=.10*faultAmt;
+    const ankle=.199,hipY=plank? .263:lerp(diamond? .385:.406,.216,q),sag=.10*faultAmt;
     const up=V(0,(hipY-ankle)/.875,1).normalize();
     rootAt(V(0,hipY,0),up);
     const a=world(feet[0].upper),length=Math.min(...feet.map(f=>f.L1+f.L2))-.0002;
@@ -366,14 +563,31 @@ export function createNaturalRig(model){
     rootAt(V(0,hipY-sag,z+sag*.3),up);
     torso(up,up);
     for(const f of feet){
+      const drive=climber?Math.max(0,f.s*Math.cos(2*Math.PI*t))**2:0;
+      if(climber){
+        // Use a continuous hip arc so the knee passes beside the torso, above the floor.
+        const a=.267+2.54*drive,spread=.54*Math.sin(Math.PI*drive)-.015*(1-drive);
+        const leg=V(f.s*spread,-Math.cos(spread)*Math.sin(a),-Math.cos(spread)*Math.cos(a));
+        aim(f.side+'UpLeg',f.side+'Leg',leg);
+        const knee=world(f.lower),dy=ankle+.04*drive-knee.y,dx=f.s*(.10+.06*drive)-knee.x;
+        aim(f.side+'Leg',f.side+'Foot',V(dx,dy,-Math.sqrt(Math.max(.001,f.L2**2-dx**2-dy**2))));
+        rotateWorld(f.foot,new T.Quaternion().setFromAxisAngle(V(1,0,0),.92).multiply(f.footQ));
+        continue;
+      }
       f.target.set(f.s*.10,ankle,-1.21);
-      solve(f,f.target,V(0,-1,0),f.side+'UpLeg',f.side+'Leg',f.side+'Foot');
+
+      solve(f,f.target,V(f.s*.06,-1,.36),f.side+'UpLeg',f.side+'Leg',f.side+'Foot');
       rotateWorld(f.foot,new T.Quaternion().setFromAxisAngle(V(1,0,0),.92).multiply(f.footQ));
     }
     for(const h of hands){
-      h.target.set(h.s*.292,.031,.005);
-      solve(h,h.target,V(h.s*(.69-.14*q),0,-1),h.side+'Arm',h.side+'ForeArm',h.side+'Hand');
-      orientSegment(h.side+'Hand',h.side+'HandMiddle1',V(h.s*.085,.083,1),V(0,-1,0));
+      if(plank){
+        aim(h.side+'Arm',h.side+'ForeArm',V(h.s*.025,-1,0));
+        aim(h.side+'ForeArm',h.side+'Hand',V(-h.s*.16,-.068,1));
+        floorHand(h);continue;
+      }
+      h.target.set(h.s*(diamond? .093:climber? .205:.292),.031,diamond? .04:climber? .115:.005);
+      solve(h,h.target,V(h.s*(diamond? .24:.69-.14*q),0,-1),h.side+'Arm',h.side+'ForeArm',h.side+'Hand');
+      floorHand(h,V(h.s*(diamond?-.34:.085),.083,1));
     }
   }
   const circleFingers=Object.fromEntries(hands.map(({side})=>[side,
@@ -382,6 +596,21 @@ export function createNaturalRig(model){
   ]));
   function pose(t){const q=exercise==='squat'||exercise==='pushup'?repDepth(t):depthAt(t);
     for(const [b,r] of rest){b.position.copy(r.p);b.quaternion.copy(r.q);}model.updateMatrixWorld(true);
+    if(exercise==='superman'||exercise==='burpee'||exercise==='dbrenegade'){
+      if(exercise==='burpee')burpee(t);
+      else if(exercise==='superman')proneRaise(t);
+      else rowSupport(t);
+      model.updateMatrixWorld(true);return;
+    }
+    if(['sidebend','sideleg','buttkick','lunge','dbrevlunge'].includes(exercise)){
+      standingCycle(t);model.updateMatrixWorld(true);return;
+    }
+    if(['plank','climber','diamond','sideplank','birddog'].includes(exercise)){
+      if(exercise==='birddog')birdDog(t);
+      else if(exercise==='sideplank')sideSupport();
+      else plankPress(exercise==='diamond'?strengthDepth(t):0,t);
+      model.updateMatrixWorld(true);return;
+    }
     if(exercise==='dbcurl'){curl(t);return;}
     if(['dbfarmer','dbgoblet','dbrdl'].includes(exercise)){referencedStrength(t);return;}
     if(!['squat','pushup','lunge','jack','armcircle','kickclap'].includes(exercise)){retarget(t);applyFault();secondaryHead(t);model.updateMatrixWorld(true);return;}
@@ -429,7 +658,7 @@ export function createNaturalRig(model){
       const ss=x=>{x=T.MathUtils.clamp(x,0,1);return x*x*x*(x*(x*6-15)+10);};
       const h=(t%.5)/.5,kickSide=(t<.5)!==flipped?-1:1;
       const prof=x=>x<.40?ss((x-.06)/.34):x<.52?1:ss(1-(x-.52)/.38);// up, brief peak hold, controlled lowering
-      const k=prof(h),ka=h<.44?ss(h/.44):h<.52?1:ss(1-(h-.52)/.48);// arms use the whole half loop so the sweep stays smooth// arms trail slightly so the clap lands on the peak
+      const k=prof(h),ka=Math.sin(Math.PI*h)**2;// arms use the whole half loop so the sweep stays smooth// arms trail slightly so the clap lands on the peak
       const shift=Math.sin(Math.PI*h),f0=feet[0],hp=rest.get(f0.upper).wp,rootRest=rest.get(bones.Hips).wp;
       const stance=.115,dx=stance-Math.abs(hp.x),dz=-.048-(hp.z-rootRest.z);
       const y0=.074+Math.sqrt((f0.L1+f0.L2-.008)**2-dx*dx-dz*dz)-(hp.y-rootRest.y);
@@ -440,8 +669,8 @@ export function createNaturalRig(model){
         if(f.s!==kickSide){f.target.copy(G);solve(f,f.target,V(f.s*.15,0,1),f.side+'UpLeg',f.side+'Leg',f.side+'Foot');rotateWorld(f.foot,f.footQ);continue;}// standing foot flat and straight
         const H=world(f.upper),Lm=f.L1+f.L2,th=1.30*k,reach=Lm*(.985-.07*Math.sin(Math.PI*k));
         const K=H.clone().add(V(f.s*.02*k,-Math.cos(th)*reach,Math.sin(th)*reach));
-        const lift=ss(k*4);f.target.copy(G).lerp(K,lift);f.target.y=Math.max(f.target.y,.074);
-        solve(f,f.target,V(0,.15,1),f.side+'UpLeg',f.side+'Leg',f.side+'Foot');
+        const lift=ss(k*4);f.target.copy(G).lerp(K,lift);f.target.y=Math.max(f.target.y,.074+.069*Math.sin(Math.PI*lift));
+        solve(f,f.target,V(f.s*.15*(1-lift),.15*lift,1),f.side+'UpLeg',f.side+'Leg',f.side+'Foot');
         // Ankle follows the shin (rest foot-to-shin angle kept), relaxing into ~12° of plantarflexion at the top;
         // blended from the flat floor pose as the foot peels off so it never twists or bends back through the shin.
         model.updateMatrixWorld(true);
@@ -468,9 +697,6 @@ export function createNaturalRig(model){
       model.updateMatrixWorld(true);raiseAboveFloor(root,up);
     }else if(exercise==='pushup'){
       plankPress(q);
-    }else if(exercise==='lunge'){
-      const tilt=.10+.09*q;rootAt(V(0,lerp(.81,.53,q),-.10+.13*q*faultAmt),V(0,1,0));torso(V(0,Math.cos(tilt),Math.sin(tilt)),V(0,1,.02));
-      for(const f of feet){const front=(f.s===-1)!==flipped;f.target.set(f.s*.12,front?.074:.174,front?.38:-.55);solve(f,f.target,V(0,0,1),f.side+'UpLeg',f.side+'Leg',f.side+'Foot');rotateWorld(f.foot,new T.Quaternion().setFromAxisAngle(V(1,0,0),front?0:.60).multiply(f.footQ));}standingArms(.45);
     }else if(exercise==='jack'){
       const open=.5-.5*Math.cos(2*Math.PI*t),armOpen=.5-.5*Math.cos(2*Math.PI*(t-.035)),ph=(t%.5)/.5,hop=.095*Math.sin(Math.PI*ph),land=.026*Math.pow(Math.cos(Math.PI*ph),10),footX=lerp(.11,.33,open),dx=footX-.09;
       // knees absorb each landing; arms trail the legs slightly
@@ -499,7 +725,7 @@ export function createNaturalRig(model){
     if(exercise!=='armcircle'&&exercise!=='pushup'&&exercise!=='kickclap')for(const h of hands){
       const fore=world(h.end).sub(world(h.lower)).normalize(),palm=exercise==='jack'?V(0,0,1):V(-h.s,0,0);
       orientSegment(h.side+'ForeArm',h.side+'Hand',fore,palm);orientSegment(h.side+'Hand',h.side+'HandMiddle1',fore,palm);
-      if(exercise==='lunge'||exercise==='squat')relaxDigits(h,palm);
+      if(exercise==='squat')relaxDigits(h,palm);else if(exercise==='jack')relaxDigits(h,palm,.10);
     }
     applyFault();secondaryHead(t);
     model.updateMatrixWorld(true);

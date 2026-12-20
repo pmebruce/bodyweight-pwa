@@ -432,9 +432,11 @@ function fitBounds(){
  bounds.expandByScalar(.039);bounds.min.y=Math.min(0,bounds.min.y);if(prop.children.length)bounds.union(new T.Box3().setFromObject(prop));boundsCache.set(cacheKey,bounds.clone());
 }
 load().catch(fail);
-let last=performance.now();const duration=['squat','pushup','lunge'].includes(exercise)?5.6:exercise==='jack'?2.4:exercise==='armcircle'?8.4:exercise==='punch'?2.4:exercise==='uppercut'?3.2:meta.duration;
+let last=performance.now();const duration=['squat','pushup'].includes(exercise)?5.6:['lunge','dbrevlunge'].includes(exercise)?7:exercise==='sidebend'?13:exercise==='birddog'?9:exercise==='burpee'?3.6:exercise==='jack'?2.4:exercise==='armcircle'?8.4:exercise==='punch'?2.4:exercise==='uppercut'?3.2:meta.duration;
 // Breathing + tempo HUD (strength reps only): 吸氣 while lowering, 停 on the pause, 吐氣 on the effort.
-const phases=meta.phases,hud=$('hud');let hudKey='';
+const phases=['lunge','dbrevlunge'].includes(exercise)?[0,.5].flatMap(start=>[
+  {a:start+.125,b:start+.23,k:'ecc'},{a:start+.23,b:start+.27,k:'hold'},{a:start+.27,b:start+.375,k:'con'}
+]):meta.phases,hud=$('hud');let hudKey='';
 if(phases&&params.get('hud')!=='0'){
   const L=s=>s<.25?0:Math.max(1,Math.round(s)),sec=k=>phases.filter(p=>p.k===k).reduce((a,p)=>a+(p.b-p.a)*duration,0);
   $('tempo').textContent=`節奏 ${L(sec('ecc'))}-${L(sec('hold'))}-${L(sec('con'))}（下-停-上 秒）`;

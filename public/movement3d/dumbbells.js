@@ -16,20 +16,23 @@ function dumbbell(kg){
 }
 /** swap every attached dumbbell for one sized to kg (keeps its place in the hand) */
 export function setDumbbellKg(list,kg){
-  for(let i=0;i<list.length;i++){const old=list[i],n=dumbbell(kg);n.position.copy(old.position);n.quaternion.copy(old.quaternion);n.scale.copy(old.scale);n.userData={...old.userData};n.visible=normalizeKg(kg)>0;old.parent.add(n);old.parent.remove(old);old.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});list[i]=n;}
+  for(let i=0;i<list.length;i++){const old=list[i],n=dumbbell(kg);n.position.copy(old.position);n.quaternion.copy(old.quaternion);n.scale.copy(old.scale);n.userData={...old.userData};if(n.userData.rowRadius!=null)n.userData.rowRadius=plateSize(kg).r;n.visible=normalizeKg(kg)>0;old.parent.add(n);old.parent.remove(old);old.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});list[i]=n;}
 }
 // Calibrated on a neutral-grip hang (farmer's carry pose): there the handle runs front-to-back (world Z)
 // through the closed fist, palms facing in. The same hand-local offset/axis is then valid in every pose.
 export function attachDumbbells(rig,model,mode,exercise,kg){
   if(!mode)return [];
   if(mode==='one'){rig.setExercise(exercise);rig.pose(0);const db=dumbbell(kg);db.userData.shared=true;db.visible=normalizeKg(kg)>0;model.add(db);outShared(db,rig,model);return [db];}
-  rig.setExercise('dbfarmer');rig.pose(0);model.updateMatrixWorld(true);
+  // Calibrate the row at its planted pose so both plates rest on the same plane.
+  const row=exercise==='dbrenegade';
+  rig.setExercise(row?'dbrenegade':'dbfarmer');rig.pose(0);model.updateMatrixWorld(true);
   const find=n=>{let b;model.traverse(o=>{if(o.isBone&&o.name===n)b=o;});return b;},wp=b=>b.getWorldPosition(new T.Vector3()),out=[];
   for(const [sfx,s] of mode==='one'?[['_l',1]]:[['_l',1],['_r',-1]]){
     const hand=find('hand'+sfx),mid=find('middle_01'+sfx);
     const center=wp(hand).lerp(wp(mid),.9).add(new T.Vector3(-s*.012,-.015,0));
+    if(row)center.y=wp(hand).y-.116;
     const world=new T.Matrix4().compose(center,new T.Quaternion().setFromUnitVectors(new T.Vector3(1,0,0),new T.Vector3(0,0,1)),new T.Vector3(1,1,1));
-    const local=hand.matrixWorld.clone().invert().multiply(world),db=dumbbell(kg);local.decompose(db.position,db.quaternion,db.scale);hand.add(db);db.visible=normalizeKg(kg)>0;out.push(db);
+    const local=hand.matrixWorld.clone().invert().multiply(world),db=dumbbell(kg);if(exercise==="dbrenegade")db.userData.rowRadius=plateSize(kg).r;local.decompose(db.position,db.quaternion,db.scale);hand.add(db);db.visible=normalizeKg(kg)>0;out.push(db);
   }
   rig.setExercise(exercise);return out;
 }
