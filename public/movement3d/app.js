@@ -14,15 +14,146 @@ let bodyModel;let dumbbells=[],kg=normalizeKg(params.has('kg')?params.get('kg'):
 const post=type=>parent.postMessage({type},location.origin);
 function fail(error){console.error(error);$('loading').hidden=true;$('error').hidden=false;$('error').textContent='示範暫時無法載入，請重新整理再試一次。';post('movement3d-error');}
 if(!meta){fail('Unknown exercise');throw Error('Unknown exercise');}
-try{renderer=new T.WebGLRenderer({antialias:true});}catch(e){fail(e);throw e;}
-renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.setClearColor(0xe9eee5);renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;$('viewport').appendChild(renderer.domElement);
+try{renderer=new T.WebGLRenderer({antialias:true,alpha:true});}catch(e){fail(e);throw e;}
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;renderer.setClearColor(0,0);renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.02;$('viewport').appendChild(renderer.domElement);
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(35,1,.1,40);let angle=meta.front?'front':exercise==='pushup'?'side':'three';const bounds=new T.Box3(new T.Vector3(-.6,0,-.8),new T.Vector3(.6,1.9,.8));
-scene.add(new T.HemisphereLight(0xfff5ea,0x7c8790,1.7));const key=new T.DirectionalLight(0xfff2df,2.2);key.position.set(-3,6,4);key.castShadow=true;key.shadow.mapSize.set(1024,1024);Object.assign(key.shadow.camera,{left:-2.5,right:2.5,top:3,bottom:-3});key.shadow.normalBias=.006;scene.add(key);const rim=new T.DirectionalLight(0xe3edff,1.1);rim.position.set(3,3,-3);scene.add(rim);
-const floor=new T.Mesh(new T.PlaneGeometry(200,200),new T.MeshStandardMaterial({color:0xe9eee5,roughness:.85}));floor.rotation.x=-Math.PI/2;floor.position.y=-.006;floor.receiveShadow=true;scene.add(floor);const grid=new T.GridHelper(12,48,0xc9d3c5,0xd8e0d4);grid.position.y=-.004;grid.material.transparent=true;grid.material.opacity=.55;grid.material.depthWrite=false;scene.add(grid);const prop=createProps(exercise);scene.add(prop);
+// Studio lighting. Transparent canvas keeps the backdrop continuous behind the HUD.
+document.body.style.background='radial-gradient(ellipse at 50% 39%, #fff 0%, #eef3f4 53%, #c9d7db 110%)';
+scene.add(new T.HemisphereLight(0xfff8ef,0xc0c9d6,1.18));
+const key=new T.DirectionalLight(0xfff1df,2.65);
+key.position.set(-2.1,5,3.2);
+key.castShadow=true;
+key.shadow.mapSize.set(1024,1024);
+Object.assign(key.shadow.camera,{left:-2,right:2,top:2.6,bottom:-2,near:.5,far:12});
+key.shadow.normalBias=.009;
+key.shadow.bias=-.00015;
+key.shadow.radius=4;
+scene.add(key);
+const rim=new T.DirectionalLight(0xd9eeff,2.35);
+rim.position.set(2,2,-4);
+const fill=new T.DirectionalLight(0xfff7f0,.68);
+fill.position.set(4,1,2);
+scene.add(rim,fill);
+const floor=new T.Mesh(new T.PlaneGeometry(40,40),new T.ShadowMaterial({color:0x233744,opacity:.125,depthWrite:false}));
+floor.rotation.x=-Math.PI/2;
+floor.position.y=-.006;
+floor.receiveShadow=true;
+scene.add(floor);
+
+// Sample the rest pose once. Fabric boundaries move with the skinned mesh,
+// independently of which muscle group or form correction is active.
+function styleAthlete(mesh){
+  const g=mesh.geometry, pos=g.attributes.position;
+  const coords=new Float32Array(pos.count*3);
+  const p=new T.Vector3(), inv=mesh.matrixWorld.clone().invert();
+  const bell=x=>Math.exp(-x*x);
+  for(let i=0;i<pos.count;i++){
+    p.fromBufferAttribute(pos,i).applyMatrix4(mesh.matrixWorld);
+    let core=0,leg=0;
+    for(let j=0;j<4;j++){
+      const name=mesh.skeleton.bones[g.attributes.skinIndex.array[4*i+j]].name;
+      const w=g.attributes.skinWeight.array[4*i+j];
+      if(/^(pelvis|spine_)/.test(name))core+=w;
+      if(/^thigh_/.test(name))leg+=w;
+    }
+    const h=p.y;
+    coords.set([Math.abs(p.x),h,core+leg],3*i);
+    // Gentle athletic taper and a little more volume over the upper thighs.
+    p.x*=1+core*(.045*bell((h-1.39)/.12)-.045*bell((h-1.12)/.105));
+    p.z*=1+.028*core*bell((h-1.37)/.08);
+    const cloth=(core+leg)*T.MathUtils.smoothstep(h,.705,.74)*(1-T.MathUtils.smoothstep(h,1.02,1.055));
+    p.x*=1+.024*cloth;
+    p.z*=1+.043*cloth;
+    p.applyMatrix4(inv);
+    pos.setXYZ(i,p.x,p.y,p.z);
+  }
+  pos.needsUpdate=true;
+  g.computeVertexNormals();
+  g.computeBoundingSphere();
+  g.setAttribute('restFit',new T.BufferAttribute(coords,3));
+  const mat=mesh.material;
+  mat.roughness=.62;
+  mat.onBeforeCompile=shader=>{
+    shader.vertexShader='attribute vec3 restFit; varying vec3 fit;\n'+shader.vertexShader
+      .replace('#include <begin_vertex>','#include <begin_vertex>\nfit=restFit;');
+    shader.fragmentShader='varying vec3 fit;\n'+shader.fragmentShader
+      .replace('#include <color_fragment>',`#include <color_fragment>
+        float hem=fit.y-.722+.017*smoothstep(.14,.21,fit.x);
+        float waist=1.036-fit.y-.012*smoothstep(.09,.18,fit.x);
+        float fabric=smoothstep(-.003,.003,min(hem,waist))*smoothstep(.35,.65,fit.z);
+        vec3 navy=mix(vec3(.012,.024,.046),vec3(.032,.067,.097),smoothstep(.155,.186,fit.x));
+        navy*=mix(.52,1.,smoothstep(.032,.036,waist));
+        float trim=1.-smoothstep(.002,.006,abs(hem-.014));
+        navy=mix(navy,vec3(.07,.58,.5),trim);
+        float heat=smoothstep(.76,.94,diffuseColor.r)*(1.-smoothstep(.14,.29,diffuseColor.b));
+        diffuseColor.rgb=mix(diffuseColor.rgb,mix(navy,diffuseColor.rgb,heat*.72),fabric);
+      `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+        roughnessFactor=mix(roughnessFactor,.9,fabric);`);
+  };
+}
+// Feather just the active overlay, preserving the original neutral skin and fault colours.
+function softenOverlay(mesh){
+  const index=mesh.geometry.index?.array;
+  if(!index)return;
+  const colours=mesh.userData.muscleProfiles[exercise];
+  const count=colours.length/3;
+  const sum=new Float32Array(colours.length), degree=new Uint16Array(count);
+  for(let i=0;i<index.length;i+=3){
+    for(let j=0;j<3;j++){
+      const a=index[i+j], b=index[i+(j+1)%3];
+      degree[a]++;degree[b]++;
+      for(let c=0;c<3;c++){
+        sum[a*3+c]+=colours[b*3+c];
+        sum[b*3+c]+=colours[a*3+c];
+      }
+    }
+  }
+  for(let i=0;i<colours.length;i++){
+    const n=degree[Math.floor(i/3)];
+    if(n)colours[i]=.45*colours[i]+.55*sum[i]/n;
+  }
+}
+
+// Fade contact shading with distance from the floor. No additional shadow maps.
+const contacts=[];
+function addContacts(bones){
+  const plane=new T.PlaneGeometry(1,1);
+  for(const name of ['LeftFoot','RightFoot','LeftToeBase','RightToeBase','LeftHand','RightHand','Hips','Spine2']){
+    const bone=bones[name];
+    if(!bone)continue;
+    const torso=name==='Hips'||name==='Spine2';
+    const mat=new T.ShaderMaterial({
+      transparent:true,depthWrite:false,uniforms:{strength:{value:0}},
+      vertexShader:'varying vec2 v;void main(){v=uv-.5;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      fragmentShader:'varying vec2 v;uniform float strength;void main(){gl_FragColor=vec4(.075,.12,.16,strength*exp(-23.*dot(v,v)));}'
+    });
+    const shade=new T.Mesh(plane,mat);
+    shade.rotation.x=-Math.PI/2;
+    shade.renderOrder=1;
+    scene.add(shade);
+    contacts.push({shade,bone,torso});
+  }
+}
+function updateContacts(){
+  for(const {shade,bone,torso} of contacts){
+    bone.getWorldPosition(shade.position);
+    const h=Math.max(0,shade.position.y-(torso ? .12:.055));
+    shade.visible=h<.48;
+    shade.position.y=-.002;
+    shade.scale.setScalar((torso ? .94:.43)+h*1.8);
+    shade.material.uniforms.strength.value=(torso ? .22:.34)*Math.exp(-8*h);
+  }
+}
+
+const prop=createProps(exercise);scene.add(prop);
 const presets=cameraPresets(exercise),boundsCache=new Map();
 function view(){
   needsRender=true;const {yaw,pitch}=presets[angle],target=bounds.getCenter(new T.Vector3()),size=bounds.getSize(new T.Vector3());
-  const w=Math.max(1,$('viewport').clientWidth),h=Math.max(1,$('viewport').clientHeight),usable=T.MathUtils.clamp((h-90)/h,.54,.86);
+  const w=Math.max(1,$('viewport').clientWidth),h=Math.max(1,$('viewport').clientHeight);
+  const bottom=document.querySelector('.angles').offsetHeight+12;
+  const top=document.body.classList.contains('has-hud')?0:48;
+  const usable=T.MathUtils.clamp(1-(top+bottom)/h,.40,.95);
+  camera.setViewOffset(w,h,0,(bottom-top)/2,w,h);
   camera.aspect=w/h;camera.updateProjectionMatrix();const distance=cameraDistance(size,yaw,pitch,camera.aspect,usable);
   camera.position.copy(target).add(new T.Vector3(Math.sin(yaw)*Math.cos(pitch)*distance,Math.sin(pitch)*distance,Math.cos(yaw)*Math.cos(pitch)*distance));camera.lookAt(target);
   document.querySelectorAll('[data-angle]').forEach(b=>{b.textContent=presets[b.dataset.angle].label;b.setAttribute('aria-pressed',String(b.dataset.angle===angle));});
@@ -31,14 +162,14 @@ const resize=new ResizeObserver(()=>{renderer.setSize($('viewport').clientWidth,
 document.querySelectorAll('[data-angle]').forEach(b=>b.onclick=()=>{angle=b.dataset.angle;view();});$('muscle').onclick=()=>{highlighted=!highlighted;$('muscle').setAttribute('aria-pressed',String(highlighted));rig?.setHighlight(highlighted);needsRender=true;};
 addEventListener('message',e=>{if(e.source!==parent||e.origin!==location.origin||e.data?.type!=='movement3d-control')return;playing=!!e.data.playing;if([.5,.75,1,2].includes(e.data.speed))speed=e.data.speed;if(typeof e.data.kg==='number'&&Number.isFinite(e.data.kg)&&normalizeKg(e.data.kg)!==kg){kg=normalizeKg(e.data.kg);if(dumbbells.length){setDumbbellKg(dumbbells,kg);rig.pose(time);updateDumbbells(dumbbells,rig,bodyModel);view();needsRender=true;}}});
 renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();fail('WebGL context lost');});
-async function load(){const parts=Array.from({length:10},(_,i)=>`assets/human-${String(i).padStart(2,'0')}.bin`);const chunks=await Promise.all(parts.map(async path=>{const r=await fetch(path);if(!r.ok)throw Error('Model fetch failed');return new Uint8Array(await r.arrayBuffer());}));const bytes=new Uint8Array(chunks.reduce((a,b)=>a+b.length,0));let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.length;}const raw=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(),gltf=await new GLTFLoader().parseAsync(raw,'');if(disposed)return;const body=new T.Group();body.scale.setScalar(1.8/1.680323797);body.add(gltf.scene);scene.add(body);bodyModel=body;softenFace(body);const avatar=readAvatar(params);createBodyFullness(body).setFull(true);applyBody(body,avatar.body);slimArms(body,avatar.body);addHair(body,avatar.hair,avatar.skin);rig=createNaturalRig(body);applySkin(rig.meshes,avatar.skin);dumbbells=attachDumbbells(rig,body,meta.db,exercise,kg);rig.setExercise(exercise);rig.setHighlight(highlighted);
+async function load(){const parts=Array.from({length:10},(_,i)=>`assets/human-${String(i).padStart(2,'0')}.bin`);const chunks=await Promise.all(parts.map(async path=>{const r=await fetch(path);if(!r.ok)throw Error('Model fetch failed');return new Uint8Array(await r.arrayBuffer());}));const bytes=new Uint8Array(chunks.reduce((a,b)=>a+b.length,0));let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.length;}const raw=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(),gltf=await new GLTFLoader().parseAsync(raw,'');if(disposed)return;const body=new T.Group();body.scale.setScalar(1.8/1.680323797);body.add(gltf.scene);scene.add(body);bodyModel=body;softenFace(body);const avatar=readAvatar(params);createBodyFullness(body).setFull(true);applyBody(body,avatar.body);slimArms(body,avatar.body);addHair(body,avatar.hair,avatar.skin);rig=createNaturalRig(body);applySkin(rig.meshes,avatar.skin);rig.meshes.forEach(styleAthlete);rig.meshes.forEach(softenOverlay);addContacts(rig.bones);dumbbells=attachDumbbells(rig,body,meta.db,exercise,kg);rig.setExercise(exercise);rig.setHighlight(highlighted);
  fitBounds();if(faultOn)applyFaultState();rig.pose(time);updateDumbbells(dumbbells,rig,bodyModel);lastPose=time;updateHud();view();$("loading").hidden=true;post('movement3d-ready');}
 
 function fitBounds(){
  if(!rig)return;const cacheKey=faultOn?(faultLoop%2===0?'bad':'good'):'normal';if(boundsCache.has(cacheKey)){bounds.copy(boundsCache.get(cacheKey));return;}bounds.makeEmpty();if(dumbbells.length)setDumbbellKg(dumbbells,60);
  for(let i=0;i<40;i++){rig.pose(i/40);updateDumbbells(dumbbells,rig,bodyModel);bounds.union(new T.Box3().setFromObject(bodyModel,true));}
  if(dumbbells.length)setDumbbellKg(dumbbells,kg);
- bounds.expandByScalar(.08);bounds.min.y=Math.min(0,bounds.min.y);if(prop.children.length)bounds.union(new T.Box3().setFromObject(prop));boundsCache.set(cacheKey,bounds.clone());
+ bounds.expandByScalar(.039);bounds.min.y=Math.min(0,bounds.min.y);if(prop.children.length)bounds.union(new T.Box3().setFromObject(prop));boundsCache.set(cacheKey,bounds.clone());
 }
 load().catch(fail);
 let last=performance.now();const duration=['squat','pushup','lunge'].includes(exercise)?5.6:exercise==='jack'?2.4:exercise==='armcircle'?3:exercise==='punch'?2.4:exercise==='uppercut'?3.2:meta.duration;
@@ -61,7 +192,7 @@ function applyFaultState(){
   cue.hidden=false;cue.className=bad?'bad':'good';cue.textContent=bad?`✗ 錯誤：${fault.bad}`:`✓ 正確：${fault.good}`;
   rig?.setFault(bad?1:0,bad?fault.bones:null);rig?.setHighlight(faultOn?false:highlighted);document.querySelector('.legend').hidden=faultOn;$('muscle').disabled=faultOn;lastPose=NaN;fitBounds();view();needsRender=true;
 }
-function frame(now){const dt=Math.min((now-last)/1000,.05);last=now;if(!document.hidden){if(playing&&rig){time=(time+dt*speed/duration)%1;if(faultOn&&time<prevTime){faultLoop++;applyFaultState();}prevTime=time;}if(rig&&lastPose!==time){rig.pose(time);updateDumbbells(dumbbells,rig,bodyModel);lastPose=time;needsRender=true;updateHud();}if(needsRender){(headcam&&rig&&aimHead()),renderer.render(scene,camera);needsRender=false;}}raf=requestAnimationFrame(frame);}view();raf=requestAnimationFrame(frame);
+function frame(now){const dt=Math.min((now-last)/1000,.05);last=now;if(!document.hidden){if(playing&&rig){time=(time+dt*speed/duration)%1;if(faultOn&&time<prevTime){faultLoop++;applyFaultState();}prevTime=time;}if(rig&&lastPose!==time){rig.pose(time);updateDumbbells(dumbbells,rig,bodyModel);lastPose=time;needsRender=true;updateHud();}if(needsRender){updateContacts();(headcam&&rig&&aimHead()),renderer.render(scene,camera);needsRender=false;}}raf=requestAnimationFrame(frame);}view();raf=requestAnimationFrame(frame);
 addEventListener('pagehide',()=>{disposed=true;cancelAnimationFrame(raf);resize.disconnect();scene.traverse(o=>{o.geometry?.dispose();for(const m of o.material?(Array.isArray(o.material)?o.material:[o.material]):[])m.dispose();});renderer.dispose();},{once:true});
 
 addEventListener('storage',e=>{if(e.key==='bwfit:data:v1'&&!params.has('avatar')){const a=readAvatar(params);if(JSON.stringify(a)!==sessionStorage.getItem('m3d-avatar'))location.reload();}});
