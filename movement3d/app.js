@@ -6,17 +6,21 @@ import {softenFace} from './soften-face.js';
 import {MOTIONS} from './motion-library.js';
 import {createProps} from './scene-props.js';
 import {attachDumbbells,setDumbbellKg,updateDumbbells} from './dumbbells.js';
-import {readAvatar,applyBody,slimArms,addHair,applySkin} from './appearance.js';
+import {addWarrior,loadPortrait} from './warrior.js';
+let portraitTexture;
+import {SKINS,readAvatar,applyBody,slimArms,addHair,applySkin} from './appearance.js';
 import {normalizeKg} from './weight-range.js';
 import {cameraPresets,cameraDistance} from './camera-presets.js';
 const $=id=>document.getElementById(id),params=new URLSearchParams(location.search),exercise=params.get('exercise'),meta=MOTIONS[exercise];
-let bodyModel;let dumbbells=[],kg=normalizeKg(params.has('kg')?params.get('kg'):8),rig,renderer,playing=params.get('playing')==='true',speed=1,time=params.has('t')?(+params.get('t')%1+1)%1:.05,raf=0,disposed=false,highlighted=true,needsRender=true,lastPose=NaN;
+const portraitPreview=params.get('preview')==='1';
+if(portraitPreview)document.querySelector('.top').style.display='none';
+let bodyModel;let dumbbells=[],kg=normalizeKg(params.has('kg')?params.get('kg'):8),rig,renderer,playing=params.get('playing')==='true',speed=1,time=params.has('t')?(+params.get('t')%1+1)%1:.05,raf=0,disposed=false,highlighted=!portraitPreview,needsRender=true,lastPose=NaN;
 const post=type=>parent.postMessage({type},location.origin);
 function fail(error){console.error(error);$('loading').hidden=true;$('error').hidden=false;$('error').textContent='示範暫時無法載入，請重新整理再試一次。';post('movement3d-error');}
 if(!meta){fail('Unknown exercise');throw Error('Unknown exercise');}
 try{renderer=new T.WebGLRenderer({antialias:true,alpha:true});}catch(e){fail(e);throw e;}
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;renderer.setClearColor(0,0);renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.02;$('viewport').appendChild(renderer.domElement);
-const scene=new T.Scene(),camera=new T.PerspectiveCamera(35,1,.1,40);let angle=meta.front?'front':exercise==='pushup'?'side':'three';const bounds=new T.Box3(new T.Vector3(-.6,0,-.8),new T.Vector3(.6,1.9,.8));
+const scene=new T.Scene(),camera=new T.PerspectiveCamera(35,1,.1,40);let angle=portraitPreview?'front':meta.front?'front':exercise==='pushup'?'side':'three';const bounds=new T.Box3(new T.Vector3(-.6,0,-.8),new T.Vector3(.6,1.9,.8));
 // Studio lighting. Transparent canvas keeps the backdrop continuous behind the HUD.
 document.body.style.background='radial-gradient(ellipse at 50% 39%, #fff 0%, #eef3f4 53%, #c9d7db 110%)';
 scene.add(new T.HemisphereLight(0xfff6ec,0xc6d3df,.93));
@@ -590,10 +594,15 @@ function view(){
   const {yaw,pitch}=orbit??presets[angle],target=bounds.getCenter(new T.Vector3()),size=bounds.getSize(new T.Vector3());
   const w=Math.max(1,$('viewport').clientWidth),h=Math.max(1,$('viewport').clientHeight);
   const bottom=document.querySelector('.angles').offsetHeight+12;
-  const top=teaching?Math.max(58,readout.offsetHeight+10):(document.body.classList.contains('has-hud')?0:48);
+  const top=portraitPreview?0:teaching?Math.max(58,readout.offsetHeight+10):(document.body.classList.contains('has-hud')?0:48);
   const usable=T.MathUtils.clamp(1-(top+bottom)/h,.40,.95);
   camera.setViewOffset(w,h,0,(bottom-top)/2,w,h);
-  camera.aspect=w/h;camera.updateProjectionMatrix();const distance=cameraDistance(size,yaw,pitch,camera.aspect,usable);
+  camera.aspect=w/h;camera.updateProjectionMatrix();let distance=cameraDistance(size,yaw,pitch,camera.aspect,usable);
+  if(portraitPreview&&rig){
+    target.copy(rig.bones.Head.getWorldPosition(new T.Vector3()));
+    target.z-=.03*Math.sin(yaw)**2;
+    distance=.63/usable;
+  }
   camera.position.copy(target).add(new T.Vector3(Math.sin(yaw)*Math.cos(pitch)*distance,Math.sin(pitch)*distance,Math.cos(yaw)*Math.cos(pitch)*distance));camera.lookAt(target);
   document.querySelectorAll('[data-angle]').forEach(b=>{b.textContent=presets[b.dataset.angle].label;b.setAttribute('aria-pressed',String(!orbit&&b.dataset.angle===angle));});
 }
@@ -616,7 +625,13 @@ addEventListener('message',e=>{
   if([.25,.5,.75,1,1.25,1.5,2].includes(e.data.speed))speed=e.data.speed;
   if(typeof e.data.kg==='number'&&Number.isFinite(e.data.kg)&&normalizeKg(e.data.kg)!==kg){kg=normalizeKg(e.data.kg);if(dumbbells.length){setDumbbellKg(dumbbells,kg);rig.pose(posePhase(time));updateDumbbells(dumbbells,rig,bodyModel);view();needsRender=true;}}});
 renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();fail('WebGL context lost');});
-async function load(){const parts=Array.from({length:10},(_,i)=>`assets/human-${String(i).padStart(2,'0')}.bin`);const chunks=await Promise.all(parts.map(async path=>{const r=await fetch(path);if(!r.ok)throw Error('Model fetch failed');return new Uint8Array(await r.arrayBuffer());}));const bytes=new Uint8Array(chunks.reduce((a,b)=>a+b.length,0));let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.length;}const raw=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(),gltf=await new GLTFLoader().parseAsync(raw,'');if(disposed)return;const body=new T.Group();body.scale.setScalar(1.8/1.680323797);body.add(gltf.scene);scene.add(body);bodyModel=body;softenFace(body);const avatar=readAvatar(params);createBodyFullness(body).setFull(true);applyBody(body,avatar.body);slimArms(body,avatar.body);addHair(body,avatar.hair,avatar.skin);rig=createNaturalRig(body);applySkin(rig.meshes,avatar.skin);rig.meshes.forEach(styleAthlete);rig.meshes.forEach(softenOverlay);addContacts(rig.bones);dumbbells=attachDumbbells(rig,body,meta.db,exercise,kg);rig.setExercise(exercise);rig.setHighlight(highlighted);
+async function load(){const parts=Array.from({length:10},(_,i)=>`assets/human-${String(i).padStart(2,'0')}.bin`);const chunks=await Promise.all(parts.map(async path=>{const r=await fetch(path);if(!r.ok)throw Error('Model fetch failed');return new Uint8Array(await r.arrayBuffer());}));const bytes=new Uint8Array(chunks.reduce((a,b)=>a+b.length,0));let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.length;}const raw=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(),gltf=await new GLTFLoader().parseAsync(raw,'');const avatar=readAvatar(params);
+ // Load the portrait before the render loop can pose the skeleton.
+ if(avatar.warrior)portraitTexture=await loadPortrait().catch(error=>{console.warn('Falling back to classic coach',error);return null;});
+ if(disposed){portraitTexture?.dispose();return;}
+ const body=new T.Group();body.scale.setScalar(1.8/1.680323797);body.add(gltf.scene);scene.add(body);bodyModel=body;softenFace(body);createBodyFullness(body).setFull(true);applyBody(body,avatar.body);slimArms(body,avatar.body);if(!portraitTexture)addHair(body,avatar.hair,avatar.skin);rig=createNaturalRig(body);applySkin(rig.meshes,avatar.skin);rig.meshes.forEach(styleAthlete);
+ if(portraitTexture)addWarrior(body,rig.meshes[0],SKINS[avatar.skin],portraitTexture);
+ rig.meshes.forEach(softenOverlay);addContacts(rig.bones);dumbbells=attachDumbbells(rig,body,meta.db,exercise,kg);rig.setExercise(exercise);rig.setHighlight(highlighted);
  fitBounds();if(faultOn)applyFaultState();rig.pose(posePhase(time));updateDumbbells(dumbbells,rig,bodyModel);lastPose=time;updateHud();view();$("loading").hidden=true;post('movement3d-ready');}
 
 // Eight circles per playback cycle. Ease into each reversal over 0.2 s.
@@ -674,7 +689,7 @@ function frame(now){const dt=Math.min((now-last)/1000,.05);last=now;if(!document
     lastReport=now;
   }
   if(rig&&lastPose!==time){rig.pose(posePhase(time));updateDumbbells(dumbbells,rig,bodyModel);lastPose=time;needsRender=true;updateHud();}if(needsRender){if(rig)updateShape();updateContacts();(headcam&&rig&&aimHead()),paintLesson(),renderer.render(scene,camera);needsRender=false;}}raf=requestAnimationFrame(frame);}view();raf=requestAnimationFrame(frame);
-addEventListener('pagehide',()=>{disposed=true;cancelAnimationFrame(raf);resize.disconnect();scene.traverse(o=>{o.geometry?.dispose();for(const m of o.material?(Array.isArray(o.material)?o.material:[o.material]):[])m.dispose();});renderer.dispose();},{once:true});
+addEventListener('pagehide',()=>{disposed=true;portraitTexture?.dispose();cancelAnimationFrame(raf);resize.disconnect();scene.traverse(o=>{o.geometry?.dispose();for(const m of o.material?(Array.isArray(o.material)?o.material:[o.material]):[])m.dispose();});renderer.dispose();},{once:true});
 
 addEventListener('storage',e=>{if(e.key==='bwfit:data:v1'&&!params.has('avatar')){const a=readAvatar(params);if(JSON.stringify(a)!==sessionStorage.getItem('m3d-avatar'))location.reload();}});
 try{sessionStorage.setItem('m3d-avatar',JSON.stringify(readAvatar(params)));}catch{}
