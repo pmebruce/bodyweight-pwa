@@ -37,9 +37,11 @@ export function createNaturalRig(model){
       solve(h,target,V(h.s,0,0).addScaledVector(up,-.65).addScaledVector(forward,.12),h.side+'Arm',h.side+'ForeArm',h.side+'Hand');
       // Constrain both finger direction AND palm normal in the chest frame.
       // A single-vector aim leaves wrist roll undetermined as the torso curls.
-      const finger=V(-h.s*.55,0,0).addScaledVector(up,.83).normalize();
+      const finger=V(-h.s*.77,0,0).addScaledVector(up,.64).normalize();
       const palm=forward.clone().negate();palm.addScaledVector(finger,-palm.dot(finger)).normalize();
+      orientSegment(h.side+'ForeArm',h.side+'Hand',world(h.end).sub(world(h.lower)),palm);
       orientSegment(h.side+'Hand',h.side+'HandMiddle1',finger,palm);
+      openHand(h.side,h.s,finger,palm);
     }
   }
   function orientSegment(a,b,dir,palm){
@@ -53,15 +55,13 @@ export function createNaturalRig(model){
     const clap=.5+.5*Math.cos(4*Math.PI*t),forward=V(0,0,1),right=up.clone().cross(forward).normalize(),chest=world(bones.Spine2);
     for(const h of hands){
       h.target.copy(chest).addScaledVector(right,h.s*lerp(.40,.052,clap)).addScaledVector(up,lerp(.045,.17,clap)).addScaledVector(forward,lerp(.16,.32,clap));
-      solve(h,h.target,right.clone().multiplyScalar(h.s*.15).addScaledVector(up,-1),h.side+'Arm',h.side+'ForeArm',h.side+'Hand');
+      solve(h,h.target,right.clone().multiplyScalar(h.s*.065).addScaledVector(up,-1),h.side+'Arm',h.side+'ForeArm',h.side+'Hand');
       const forearm=world(h.end).sub(world(h.lower)).normalize(),palm=right.clone().multiplyScalar(-h.s);
       // Forearm roll follows the palm; wrist flexion eases into upright palms.
       orientSegment(h.side+'ForeArm',h.side+'Hand',forearm,palm);
-      const finger=forearm.clone().addScaledVector(right,-forearm.dot(right)*clap).normalize();
+      const finger=forearm.clone().addScaledVector(right,-forearm.dot(right)*clap*.66).normalize();
       orientSegment(h.side+'Hand',h.side+'HandMiddle1',finger,palm);
-      // Tuck the open-model thumbs along the palm, outside the contact gap.
-      orientSegment(h.side+'HandThumb1',h.side+'HandThumb2',finger.clone().addScaledVector(forward,-.45),palm);
-      orientSegment(h.side+'HandThumb2',h.side+'HandThumb3',finger.clone().addScaledVector(forward,-.15),palm);
+      openHand(h.side,h.s,finger,palm);
     }
   }
   function closeFist(h,palm,amount=1){
@@ -119,10 +119,10 @@ export function createNaturalRig(model){
     const forward=V(0,0,1),right=up.clone().cross(forward).normalize(),chest=world(bones.Spine2);
     for(const h of hands){
       h.target.copy(chest).addScaledVector(up,.17).addScaledVector(forward,.27).addScaledVector(right,h.s*.058);
-      solve(h,h.target,right.clone().multiplyScalar(h.s*.15).addScaledVector(up,-1),h.side+'Arm',h.side+'ForeArm',h.side+'Hand');
-      const fore=world(h.end).sub(world(h.lower)).normalize(),palm=right.clone().multiplyScalar(-h.s),finger=fore.clone().addScaledVector(right,-fore.dot(right)).normalize();
+      solve(h,h.target,right.clone().multiplyScalar(h.s*.065).addScaledVector(up,-1),h.side+'Arm',h.side+'ForeArm',h.side+'Hand');
+      const fore=world(h.end).sub(world(h.lower)).normalize(),palm=right.clone().multiplyScalar(-h.s),finger=fore.clone().addScaledVector(right,-fore.dot(right)*.60).normalize();
       orientSegment(h.side+'ForeArm',h.side+'Hand',fore,palm);orientSegment(h.side+'Hand',h.side+'HandMiddle1',finger,palm);
-      relaxDigits(h,palm,.10);
+      openHand(h.side,h.s,finger,palm);
     }
   }
   function relaxDigits(h,palm,amount=.18){
@@ -141,10 +141,10 @@ export function createNaturalRig(model){
     const frame=bones.Head.getWorldQuaternion(new T.Quaternion()).multiply(rest.get(bones.Head).wq.clone().invert());
     const right=V(1,0,0).applyQuaternion(frame),up=V(0,1,0).applyQuaternion(frame),forward=V(0,0,1).applyQuaternion(frame);
     for(const h of hands){
-      h.target.copy(world(bones.Head)).addScaledVector(right,h.s*.14).addScaledVector(up,.005).addScaledVector(forward,.015);
-      solve(h,h.target,right.clone().multiplyScalar(h.s*.45).addScaledVector(forward,.9).addScaledVector(up,-.15),h.side+'Arm',h.side+'ForeArm',h.side+'Hand');
-      const fore=world(h.end).sub(world(h.lower)).normalize(),finger=fore.clone().addScaledVector(right,-fore.dot(right)).normalize(),palm=right.clone().multiplyScalar(-h.s);
-      orientSegment(h.side+'ForeArm',h.side+'Hand',fore,palm);orientSegment(h.side+'Hand',h.side+'HandMiddle1',finger,palm);resetDigits(h);
+      h.target.copy(world(bones.Head)).addScaledVector(right,h.s*.116).addScaledVector(up,.005).addScaledVector(forward,-.013);
+      solve(h,h.target,right.clone().multiplyScalar(h.s*.23).addScaledVector(forward,.9).addScaledVector(up,-.15),h.side+'Arm',h.side+'ForeArm',h.side+'Hand');
+      const fore=world(h.end).sub(world(h.lower)).normalize(),finger=fore.clone().addScaledVector(right,-fore.dot(right)*.88).normalize(),palm=right.clone().multiplyScalar(-h.s);
+      orientSegment(h.side+'ForeArm',h.side+'Hand',fore,palm);orientSegment(h.side+'Hand',h.side+'HandMiddle1',finger,palm);openHand(h.side,h.s,finger,palm);
     }
   }
   function kickClap(t){
