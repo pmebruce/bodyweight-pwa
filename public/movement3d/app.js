@@ -74,10 +74,14 @@ function styleAthlete(mesh){
   const mat=mesh.material;
   mat.roughness=.62;
   mat.onBeforeCompile=shader=>{
+    shader.uniforms.shorten=contraction;
+    shader.vertexShader='uniform float shorten;\n'+shader.vertexShader;
     shader.vertexShader='attribute vec3 restFit; varying vec3 fit;\n'+shader.vertexShader
-      .replace('#include <begin_vertex>','#include <begin_vertex>\nfit=restFit;');
-    shader.fragmentShader='varying vec3 fit;\n'+shader.fragmentShader
+      .replace('#include <begin_vertex>','#include <begin_vertex>\nfit=restFit;\nfloat prime=smoothstep(.55,.95,color.r-color.g);\ntransformed+=normal*(.005*prime*shorten/max(.0001,length(mat3(modelMatrix)*normal)));');
+    shader.fragmentShader='uniform float shorten; varying vec3 fit;\n'+shader.fragmentShader
       .replace('#include <color_fragment>',`#include <color_fragment>
+        float muscle=smoothstep(.55,.95,diffuseColor.r-diffuseColor.g);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.016,.009),muscle*shorten*.63);
         float hem=fit.y-.722+.017*smoothstep(.14,.21,fit.x);
         float waist=1.036-fit.y-.012*smoothstep(.09,.18,fit.x);
         float fabric=smoothstep(-.003,.003,min(hem,waist))*smoothstep(.35,.65,fit.z);
@@ -142,6 +146,131 @@ function updateContacts(){
     shade.position.y=-.002;
     shade.scale.setScalar((torso ? .94:.43)+h*1.8);
     shade.material.uniforms.strength.value=(torso ? .22:.34)*Math.exp(-8*h);
+  }
+}
+
+// All measurements use world-space bones. The camera only projects the drawing.
+const lesson={
+  squat:{joint:'膝',track:'髖',part:0,tip:'觀察髖部後移與膝蓋方向',bad:'膝蓋向內靠攏'},
+  pushup:{joint:'肘',track:'肩',part:0,tip:'觀察肩、髖與腳踝的位置',bad:'髖部下沉，軀幹折彎'},
+  dbcurl:{joint:'肘',track:'腕',part:2,tip:'觀察上臂位置與手腕弧線',bad:'手肘向前抬起借力'}
+}[exercise];
+const paths=new Map();
+const contraction={value:0};
+let teaching=false;
+const isLeg=exercise==='squat';
+function limb(side){
+  const b=rig.bones;
+  return (isLeg?['UpLeg','Leg','Foot']:['Arm','ForeArm','Hand'])
+    .map(name=>b[side+name].getWorldPosition(new T.Vector3()));
+}
+function samplePath(key){
+  if(!lesson||paths.get(key)?.Left.length>=40)return;
+  if(!paths.has(key))paths.set(key,{Left:[],Right:[]});
+  for(const side of ['Left','Right'])paths.get(key)[side].push(limb(side)[lesson.part]);
+}
+const teach=document.createElement('button');
+teach.textContent='教學';
+teach.hidden=true;
+teach.setAttribute('aria-pressed','false');
+document.querySelector('.tops').prepend(teach);
+const readout=document.createElement('div');
+readout.id='analysis-panel';
+readout.hidden=true;
+readout.innerHTML='<b></b><span></span><small></small>';
+const overlay=document.createElement('canvas');
+overlay.hidden=true;
+overlay.setAttribute('aria-hidden','true');
+overlay.style.cssText='position:absolute;inset:0;pointer-events:none';
+$('viewport').append(overlay,readout);
+const css=document.createElement('style');
+css.textContent=`
+  #viewport canvas[hidden],.tops button[hidden],#analysis-panel[hidden]{display:none}
+  body.lesson .top{left:7px;right:7px;gap:4px}
+  body.lesson .tops{gap:4px}
+  body.lesson .top button{padding-inline:7px;font-size:13px}
+  body.lesson .legend{padding:5px;gap:3px;font-size:11px}
+  body.lesson .legend i.secondary{margin-left:1px}
+  body.teaching .legend,body.teaching #faultcue{display:none}
+  body.teaching .tops{width:100%;justify-content:space-between}
+  body.teaching .tops button{flex:1}
+  #analysis-panel{position:absolute;top:0;left:10px;right:10px;display:grid;grid-template-columns:auto 1fr;gap:2px 9px;align-items:center;pointer-events:none;background:#ffffffdb;border-radius:12px;padding:6px 9px;color:#164a46}
+  #analysis-panel b{font-size:16px;grid-row:span 2;font-variant-numeric:tabular-nums}
+  #analysis-panel span{font-size:12px;font-weight:650}
+  #analysis-panel small{font-size:11px;color:#496462}
+  #analysis-panel.bad{background:#fff2cf;color:#854300}
+  @media(max-width:335px){body.lesson .top button{padding-inline:4px;font-size:12px}body.lesson .legend{font-size:10px}}
+  @media(max-height:375px){body.teaching.has-hud #viewport{top:49px}body.teaching #hud{display:none!important}#analysis-panel{padding:3px 6px}#analysis-panel small{font-size:10px}}
+`;
+document.head.append(css);
+function enableLessons(){
+  teach.hidden=!lesson||!reportProgress;
+  document.body.classList.toggle('lesson',!teach.hidden);
+}
+teach.onclick=()=>{
+  teaching=!teaching;
+  document.body.classList.toggle('teaching',teaching);
+  teach.setAttribute('aria-pressed',String(teaching));
+  teach.textContent=teaching?'退出教學':'教學';
+  overlay.hidden=readout.hidden=!teaching;
+  faultOn=false;faultLoop=0;
+  applyFaultState();
+};
+function paintLesson(){
+  if(!teaching||!rig){contraction.value=0;return;}
+  const bad=faultOn;
+  const w=canvas.clientWidth,h=canvas.clientHeight;
+  if(!w||!h)return;
+  if(overlay.width!==canvas.width||overlay.height!==canvas.height){
+    overlay.width=canvas.width;overlay.height=canvas.height;
+  }
+  const ctx=overlay.getContext('2d');
+  ctx.setTransform(overlay.width/w,0,0,overlay.height/h,0,0);
+  ctx.clearRect(0,0,w,h);
+  camera.updateMatrixWorld();
+  const left=limb('Left'),right=limb('Right');
+  const side=left[1].distanceToSquared(camera.position)<right[1].distanceToSquared(camera.position)?'Left':'Right';
+  const joints=side==='Left'?left:right;
+  const [a,b,c]=joints;
+  const jointDegrees=T.MathUtils.radToDeg(a.clone().sub(b).angleTo(c.clone().sub(b)));
+  // Illustrative shortening only. No force or activation measurement.
+  const straight=T.MathUtils.smoothstep(jointDegrees,45,170);
+  contraction.value=highlighted&&!bad?(exercise==='dbcurl'?1-straight:straight):0;
+  readout.classList.toggle('bad',bad);
+  const angleLabel=lesson.joint+'夾角 '+Math.round(jointDegrees)+'°';
+  if(readout.children[0].textContent!==angleLabel)readout.children[0].textContent=angleLabel;
+  const labelKey=bad+'-'+highlighted;
+  if(readout.dataset.state!==labelKey){
+    readout.dataset.state=labelKey;
+    readout.children[1].textContent=bad?'錯誤 · '+lesson.bad:lesson.tip;
+    readout.children[2].textContent=lesson.track+'部軌跡 · '+(bad?'黃色標記偏差':highlighted?'肌肉收縮示意':'模型骨架示意');
+  }
+  const xy=v=>{const p=v.clone().project(camera);return [(1+p.x)*w/2,(1-p.y)*h/2]};
+  const ink=bad?'#b54d16':'#006a71';
+  function line(points,colour,width,dash=[]){
+    ctx.beginPath();
+    points.forEach((p,i)=>i?ctx.lineTo(...xy(p)):ctx.moveTo(...xy(p)));
+    ctx.lineWidth=width;ctx.strokeStyle=colour;ctx.setLineDash(dash);ctx.stroke();
+  }
+  ctx.lineCap='round';ctx.lineJoin='round';
+  if(exercise==='pushup'){
+    const hip=rig.bones[side+'UpLeg'].getWorldPosition(new T.Vector3());
+    const ankle=rig.bones[side+'Foot'].getWorldPosition(new T.Vector3());
+    line([a,ankle],'#ffffffdc',3);
+    line([a,ankle],'#406576',1.6,[5,5]);
+    ctx.beginPath();ctx.arc(...xy(hip),4,0,2*Math.PI);
+    ctx.fillStyle=ink;ctx.fill();ctx.setLineDash([]);ctx.strokeStyle='white';ctx.stroke();
+  }
+  if(isLeg && Math.abs(Math.cos((orbit??presets[angle]).yaw))>.7){
+    const farSide=side==='Left'?right:left;
+    line(farSide,'#ffffffce',3.5);line(farSide,ink,1.5);
+  }
+  const trail=paths.get(bad?'bad':'normal')?.[side];
+  if(trail){line(trail,'#ffffffcd',4);line(trail,ink,2,[4,5]);}
+  line(joints,'#ffffffe0',4.5);line(joints,ink,2);
+  for(const [i,v] of joints.entries()){
+    ctx.beginPath();ctx.arc(...xy(v),i===1?5:3.5,0,2*Math.PI);
+    ctx.fillStyle=ink;ctx.fill();ctx.strokeStyle='white';ctx.lineWidth=1.7;ctx.stroke();
   }
 }
 
@@ -247,7 +376,7 @@ function view(){
   const {yaw,pitch}=orbit??presets[angle],target=bounds.getCenter(new T.Vector3()),size=bounds.getSize(new T.Vector3());
   const w=Math.max(1,$('viewport').clientWidth),h=Math.max(1,$('viewport').clientHeight);
   const bottom=document.querySelector('.angles').offsetHeight+12;
-  const top=document.body.classList.contains('has-hud')?0:48;
+  const top=teaching?Math.max(58,readout.offsetHeight+10):(document.body.classList.contains('has-hud')?0:48);
   const usable=T.MathUtils.clamp(1-(top+bottom)/h,.40,.95);
   camera.setViewOffset(w,h,0,(bottom-top)/2,w,h);
   camera.aspect=w/h;camera.updateProjectionMatrix();const distance=cameraDistance(size,yaw,pitch,camera.aspect,usable);
@@ -269,7 +398,7 @@ addEventListener('message',e=>{
   }
   if(e.data?.type!=='movement3d-control')return;
   playing=!!e.data.playing;
-  reportProgress=!!e.data.reportProgress;
+  reportProgress=!!e.data.reportProgress;enableLessons();
   if([.25,.5,.75,1,1.25,1.5,2].includes(e.data.speed))speed=e.data.speed;
   if(typeof e.data.kg==='number'&&Number.isFinite(e.data.kg)&&normalizeKg(e.data.kg)!==kg){kg=normalizeKg(e.data.kg);if(dumbbells.length){setDumbbellKg(dumbbells,kg);rig.pose(time);updateDumbbells(dumbbells,rig,bodyModel);view();needsRender=true;}}});
 renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();fail('WebGL context lost');});
@@ -277,8 +406,17 @@ async function load(){const parts=Array.from({length:10},(_,i)=>`assets/human-${
  fitBounds();if(faultOn)applyFaultState();rig.pose(time);updateDumbbells(dumbbells,rig,bodyModel);lastPose=time;updateHud();view();$("loading").hidden=true;post('movement3d-ready');}
 
 function fitBounds(){
- if(!rig)return;const cacheKey=faultOn?(faultLoop%2===0?'bad':'good'):'normal';if(boundsCache.has(cacheKey)){bounds.copy(boundsCache.get(cacheKey));return;}bounds.makeEmpty();if(dumbbells.length)setDumbbellKg(dumbbells,60);
- for(let i=0;i<40;i++){rig.pose(i/40);updateDumbbells(dumbbells,rig,bodyModel);bounds.union(new T.Box3().setFromObject(bodyModel,true));}
+ if(!rig)return;
+ // Keep the reference camera fixed when comparing two poses at the same time.
+ if(teaching && boundsCache.has('normal')){
+   bounds.copy(boundsCache.get('normal'));
+   if(faultOn&&!paths.has('bad')){
+     for(let j=0;j<40;j++){rig.pose(j/40);samplePath('bad');}
+   }
+   return;
+ }
+ const cacheKey=faultOn?(faultLoop%2===0?'bad':'good'):'normal';if(boundsCache.has(cacheKey)){bounds.copy(boundsCache.get(cacheKey));return;}bounds.makeEmpty();if(dumbbells.length)setDumbbellKg(dumbbells,60);
+ for(let i=0;i<40;i++){rig.pose(i/40);samplePath(cacheKey);updateDumbbells(dumbbells,rig,bodyModel);bounds.union(new T.Box3().setFromObject(bodyModel,true));}
  if(dumbbells.length)setDumbbellKg(dumbbells,kg);
  bounds.expandByScalar(.039);bounds.min.y=Math.min(0,bounds.min.y);if(prop.children.length)bounds.union(new T.Box3().setFromObject(prop));boundsCache.set(cacheKey,bounds.clone());
 }
@@ -295,19 +433,20 @@ if(phases&&params.get('hud')!=='0'){
 }
 function updateHud(){if(!phases||hud.hidden)return;const p=phases.find(p=>time>=p.a&&time<p.b),k=p?p.k:'rest';$('phasedot').style.left=`calc(${(time*100).toFixed(2)}% - 1px)`;if(k!==hudKey){hudKey=k;const b=$('breath');b.className=k;b.textContent=k==='con'?'吐氣 ↑ 用力':k==='ecc'?'吸氣 ↓ 控制':k==='hold'?'停一下':'準備';}}
 // 常見錯誤 mode: one loop of the wrong form (faulty part tinted yellow) then one loop of the correct form, repeating.
-const fault=meta.fault;let faultOn=params.get('fault')==='1',faultLoop=0,prevTime=time;
+const fault=meta.fault??(exercise==='dbcurl'?{bad:'手肘前抬',good:'上臂穩定',bones:'^upperarm_'}:null);let faultOn=params.get('fault')==='1',faultLoop=0,prevTime=time;
 if(fault){$('fault').hidden=false;$('fault').onclick=()=>{faultOn=!faultOn;faultLoop=0;applyFaultState();};}
 function applyFaultState(){
+  $('fault').textContent=teaching?(faultOn?'看標準':'看錯誤'):'常見錯誤';
   $('fault').setAttribute('aria-pressed',String(faultOn));const cue=$('faultcue'),bad=faultOn&&faultLoop%2===0;
-  if(!faultOn){cue.hidden=true;rig?.setFault(0,null);rig?.setHighlight(highlighted);document.querySelector('.legend').hidden=false;$('muscle').disabled=false;needsRender=true;lastPose=NaN;return;}
+  if(!faultOn){cue.hidden=true;rig?.setFault(0,null);rig?.setHighlight(highlighted);document.querySelector('.legend').hidden=false;$('muscle').disabled=false;needsRender=true;lastPose=NaN;fitBounds();view();return;}
   cue.hidden=false;cue.className=bad?'bad':'good';cue.textContent=bad?`✗ 錯誤：${fault.bad}`:`✓ 正確：${fault.good}`;
   rig?.setFault(bad?1:0,bad?fault.bones:null);rig?.setHighlight(faultOn?false:highlighted);document.querySelector('.legend').hidden=faultOn;$('muscle').disabled=faultOn;lastPose=NaN;fitBounds();view();needsRender=true;
 }
-function frame(now){const dt=Math.min((now-last)/1000,.05);last=now;if(!document.hidden){if(playing&&rig){time=(time+dt*speed/duration)%1;if(faultOn&&time<prevTime){faultLoop++;applyFaultState();}prevTime=time;}if(reportProgress && playing && rig && now-lastReport>=50){
+function frame(now){const dt=Math.min((now-last)/1000,.05);last=now;if(!document.hidden){if(playing&&rig){time=(time+dt*speed/duration)%1;if(faultOn&&!teaching&&time<prevTime){faultLoop++;applyFaultState();}prevTime=time;}if(reportProgress && playing && rig && now-lastReport>=50){
     parent.postMessage({type:'movement3d-progress',position:time},location.origin);
     lastReport=now;
   }
-  if(rig&&lastPose!==time){rig.pose(time);updateDumbbells(dumbbells,rig,bodyModel);lastPose=time;needsRender=true;updateHud();}if(needsRender){updateContacts();(headcam&&rig&&aimHead()),renderer.render(scene,camera);needsRender=false;}}raf=requestAnimationFrame(frame);}view();raf=requestAnimationFrame(frame);
+  if(rig&&lastPose!==time){rig.pose(time);updateDumbbells(dumbbells,rig,bodyModel);lastPose=time;needsRender=true;updateHud();}if(needsRender){updateContacts();(headcam&&rig&&aimHead()),paintLesson(),renderer.render(scene,camera);needsRender=false;}}raf=requestAnimationFrame(frame);}view();raf=requestAnimationFrame(frame);
 addEventListener('pagehide',()=>{disposed=true;cancelAnimationFrame(raf);resize.disconnect();scene.traverse(o=>{o.geometry?.dispose();for(const m of o.material?(Array.isArray(o.material)?o.material:[o.material]):[])m.dispose();});renderer.dispose();},{once:true});
 
 addEventListener('storage',e=>{if(e.key==='bwfit:data:v1'&&!params.has('avatar')){const a=readAvatar(params);if(JSON.stringify(a)!==sessionStorage.getItem('m3d-avatar'))location.reload();}});

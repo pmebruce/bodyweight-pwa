@@ -343,7 +343,7 @@ export function createNaturalRig(model){
       rotateWorld(f.foot,new T.Quaternion().setFromAxisAngle(V(0,1,0),f.s*.10).multiply(f.footQ));
     }
     for(const h of hands){
-      const side=h.side, elbow=.055+.123*q*q, angle=lerp(.23,2.49,q)+elbow;
+      const side=h.side, elbow=.055+.123*q*q+.62*q*faultAmt, angle=lerp(.23,2.49,q)+elbow-.51*q*faultAmt;
       aim(side+'Arm',side+'ForeArm',V(h.s*.17,-Math.cos(elbow),Math.sin(elbow)));
       const fore=V(h.s*(.07-.14*q),-Math.cos(angle),Math.sin(angle)).normalize();
       // Roll the palm toward the shoulder around the forearm, keeping the wrist neutral.
