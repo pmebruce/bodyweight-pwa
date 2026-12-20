@@ -19,24 +19,24 @@ renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(35,1,.1,40);let angle=meta.front?'front':exercise==='pushup'?'side':'three';const bounds=new T.Box3(new T.Vector3(-.6,0,-.8),new T.Vector3(.6,1.9,.8));
 // Studio lighting. Transparent canvas keeps the backdrop continuous behind the HUD.
 document.body.style.background='radial-gradient(ellipse at 50% 39%, #fff 0%, #eef3f4 53%, #c9d7db 110%)';
-scene.add(new T.HemisphereLight(0xfff8ef,0xc0c9d6,1.18));
-const key=new T.DirectionalLight(0xfff1df,2.65);
-key.position.set(-2.1,5,3.2);
+scene.add(new T.HemisphereLight(0xfff6ec,0xc6d3df,.93));
+const key=new T.DirectionalLight(0xfff3e6,2.92);
+key.position.set(-3.4,4.7,3.0);
 key.castShadow=true;
 key.shadow.mapSize.set(1024,1024);
 Object.assign(key.shadow.camera,{left:-2,right:2,top:2.6,bottom:-2,near:.5,far:12});
 key.shadow.normalBias=.009;
 key.shadow.bias=-.00015;
-key.shadow.radius=4;
+key.shadow.radius=2;
 scene.add(key);
-const rim=new T.DirectionalLight(0xd9eeff,2.35);
+const rim=new T.DirectionalLight(0xd9eeff,2.05);
 rim.position.set(2,2,-4);
-const fill=new T.DirectionalLight(0xfff7f0,.68);
+const fill=new T.DirectionalLight(0xfff7f0,.79);
 fill.position.set(4,1,2);
 scene.add(rim,fill);
 const floor=new T.Mesh(new T.PlaneGeometry(40,40),new T.ShadowMaterial({color:0x233744,opacity:.125,depthWrite:false}));
 floor.rotation.x=-Math.PI/2;
-floor.position.y=-.006;
+floor.position.y=-.003;
 floor.receiveShadow=true;
 scene.add(floor);
 
@@ -49,9 +49,12 @@ const pullWork=['dbcurl','dbhammer','dbrow','dbrenegade','pullup'].includes(exer
 const pressWork=['pushup','diamond','burpee','dips','dbtricep','dbpress','dbfloorpress'].includes(exercise);
 const legWork=['squat','lunge','jumpsquat','sidelunge','wallsit','dbgoblet','dbrevlunge','burpee','jack'].includes(exercise);
 const point=b=>new T.Vector3().setFromMatrixPosition(b.matrixWorld);
+const armCenters={value:Array.from({length:4},()=>new T.Vector3())};
 function updateShape(){
   const b=rig.bones,down=point(b.Hips).sub(point(b.Neck)).normalize();
   for(const [i,side] of ['Left','Right'].entries()){
+    armCenters.value[2*i].setFromMatrixPosition(b[side+'Arm'].matrixWorld);
+    armCenters.value[2*i+1].setFromMatrixPosition(b[side+'ForeArm'].matrixWorld);
     const dir=(a,c)=>point(b[side+c]).sub(point(b[side+a])).normalize();
     const upper=dir('Arm','ForeArm'),fore=dir('ForeArm','Hand');
     const flex=T.MathUtils.smoothstep(1-upper.dot(fore),.04,1.73);
@@ -73,8 +76,28 @@ function updateShape(){
     ribLift.value=.5-.5*Math.cos(2*Math.PI*Math.round(duration/4)*time);
   }
 }
+// This mesh has duplicate vertices at UV and material seams. Combine the
+// normals only at coincident positions. Keep hard edges around eyes and lips.
+function smoothSkin(g){
+  const {position:p,normal:n}=g.attributes,groups=new Map();
+  for(let i=0;i<p.count;i++){
+    const key=Math.round(p.getX(i)*1e5)+','+Math.round(p.getY(i)*1e5)+','+Math.round(p.getZ(i)*1e5);
+    const group=groups.get(key);
+    if(group)group.push(i);else groups.set(key,[i]);
+  }
+  const sum=new T.Vector3(),v=new T.Vector3();
+  for(const ids of groups.values()){
+    if(ids.length<2)continue;
+    sum.setScalar(0);
+    for(const i of ids)sum.add(v.fromBufferAttribute(n,i));
+    sum.normalize();
+    for(const i of ids)if(v.fromBufferAttribute(n,i).dot(sum)>.52)n.setXYZ(i,sum.x,sum.y,sum.z);
+  }
+  n.needsUpdate=true;
+}
 function styleAthlete(mesh){
   const g=mesh.geometry, pos=g.attributes.position;
+  const correction=new Float32Array(pos.count*3),tone=new Float32Array(pos.count*2);
   const coords=new Float32Array(pos.count*3),profile=new Float32Array(pos.count*4);
   const sides=new Float32Array(pos.count*2);
   const axes=['Left','Right'].map(side=>{
@@ -89,13 +112,16 @@ function styleAthlete(mesh){
   const bell=x=>Math.exp(-x*x);
   for(let i=0;i<pos.count;i++){
     p.fromBufferAttribute(pos,i).applyMatrix4(mesh.matrixWorld);
-    let core=0,leg=0,arm=0;
+    let core=0,leg=0,arm=0,forearm=0,digit=0,toes=0;
     for(let j=0;j<4;j++){
       const name=mesh.skeleton.bones[g.attributes.skinIndex.array[4*i+j]].name;
       const w=g.attributes.skinWeight.array[4*i+j];
       if(/^(pelvis|spine_)/.test(name))core+=w;
       if(/^thigh_/.test(name))leg+=w;
       if(/^upperarm_/.test(name))arm+=w;
+      if(name.startsWith('lowerarm_'))forearm+=w;
+      if(name.startsWith('ball_'))toes+=w;
+      if(/^(index|middle|ring|pinky|thumb)_/.test(name))digit+=w;
     }
     const h=p.y;
     coords.set([Math.abs(p.x),h,core+leg],3*i);
@@ -105,9 +131,39 @@ function styleAthlete(mesh){
     const cloth=(core+leg)*T.MathUtils.smoothstep(h,.705,.74)*(1-T.MathUtils.smoothstep(h,1.02,1.055));
     p.x*=1+.024*cloth;
     p.z*=1+.043*cloth;
+    // Sculpt shallow paired forms in the bind pose. These follow the torso
+    // through skinning and never depend on the selected highlight colour.
+    const x=Math.abs(p.x),frontMask=core*T.MathUtils.smoothstep(p.z,.01,.082);
+    const pec=bell((x-.083)/.074)*bell((h-1.355)/.061);
+    const line=bell(x/.010)*bell((h-1.27)/.19);
+    const abs=bell((x-.042)/.038)*(bell((h-1.243)/.034)+bell((h-1.169)/.033)+.74*bell((h-1.097)/.037));
+    p.z+=frontMask*(.013*pec+.0055*abs-.002*line);
+    let shade=frontMask*(.048*pec+.045*abs-.068*line-.049*bell((h-1.295)/.012)*bell((x-.08)/.069));
+    if(leg>0){
+      const quad=bell((h-.644)/.105)*bell((x-.155)/.062)*leg*T.MathUtils.smoothstep(p.z,.034,.085);
+      p.z+=.006*quad;
+      shade+=.036*quad;
+    }
+    if(toes>0){
+      // Soft separation in the four toe webs, preserving sole height.
+      const web=bell((x-.192)/.003)+bell((x-.212)/.003)+bell((x-.229)/.003)+bell((x-.244)/.003);
+      const tip=toes*T.MathUtils.smoothstep(p.z,.15,.182);
+      shade-=.22*web*tip;
+      p.z-=.002*web*tip;
+    }
+    tone.set([shade,digit+toes],2*i);
     // Bell-shaped displacements in metres, tapered to zero at joint seams.
     const side=p.x>0?0:1;
     sides[2*i]=side;
+    if(arm+forearm>0){
+      const axis=axes[side][0],offset=p.clone().sub(axis.a);
+      const shoulder=bell(offset.length()/.108)*Math.sqrt(arm);
+      const joint=offset.clone().sub(axis.v),elbow=bell(joint.length()/.065)*(arm+forearm);
+      // Approximate outward radial direction, with less lift in the inner crease.
+      const lift=offset.normalize().multiplyScalar(.022*shoulder);
+      lift.addScaledVector(joint.normalize(),.012*elbow*(1-.8*Math.max(0,joint.z)));
+      lift.applyMatrix3(toLocal).toArray(correction,3*i);
+    }
     sides[2*i+1]=.0035*core*bell((h-1.32)/.122)*T.MathUtils.smoothstep(p.z,.005,.085);
     radial.set(p.x*.4,0,.1);
     if(arm+leg>0){
@@ -126,19 +182,26 @@ function styleAthlete(mesh){
   }
   pos.needsUpdate=true;
   g.computeVertexNormals();
+  smoothSkin(g);
+  g.setAttribute('jointLift',new T.BufferAttribute(correction,3));
+  g.setAttribute('skinTone',new T.BufferAttribute(tone,2));
   g.computeBoundingSphere();
   g.setAttribute('restFit',new T.BufferAttribute(coords,3));
   g.setAttribute('bulgeAxis',new T.BufferAttribute(bulgeAxis,3));
   g.setAttribute('muscleShape',new T.BufferAttribute(profile,4));
   g.setAttribute('bodySide',new T.BufferAttribute(sides,2));
   const mat=mesh.material;
-  mat.roughness=.62;
+  mat.roughness=.55;
   mat.onBeforeCompile=shader=>{
     shader.uniforms.shorten=contraction;
-    Object.assign(shader.uniforms,{leftEffort:tension[0],rightEffort:tension[1],ribLift});
+    Object.assign(shader.uniforms,{armCenters,leftEffort:tension[0],rightEffort:tension[1],ribLift});
     shader.vertexShader=`
+      uniform vec3 armCenters[4];
       uniform vec4 leftEffort, rightEffort;
       uniform float ribLift;
+      attribute vec3 jointLift;
+      attribute vec2 skinTone;
+      varying vec2 surfaceTone;
       attribute vec3 bulgeAxis;
       attribute vec4 muscleShape;
       attribute vec2 bodySide;
@@ -146,13 +209,34 @@ function styleAthlete(mesh){
       varying vec3 fit;
     `+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
       fit=restFit;
+      surfaceTone=skinTone;
       vec4 effort=mix(leftEffort,rightEffort,bodySide.x);
       float bulge=dot(effort,muscleShape)+bodySide.y*ribLift;
       transformed+=bulgeAxis*bulge;
+      // Restore volume where blending rotated bones compressed the surface.
+      vec3 lift=mat3(skinMatrix)*jointLift;
+      float retained=length(lift)/max(length(jointLift),.000001);
+      transformed+=jointLift*clamp(3.0*(1.0-retained),0.0,1.65);
+    `).replace('#include <skinning_vertex>',`#include <skinning_vertex>
+      // Soften the transition between upper and lower arm normals in the
+      // posed frame. Restrict it to outer surfaces of the joint itself.
+      if(dot(jointLift,jointLift)>1.e-12){
+        vec3 wp=(modelMatrix*vec4(transformed,1.)).xyz;
+        vec3 upper=wp-mix(armCenters[0],armCenters[2],bodySide.x);
+        vec3 lower=wp-mix(armCenters[1],armCenters[3],bodySide.x);
+        vec3 outward=length(upper)<length(lower)?upper:lower;
+        float amount=length(upper)<length(lower)?
+          .68*(1.-smoothstep(.071,.135,length(upper))):
+          .83*(1.-smoothstep(.050,.092,length(lower)));
+        vec3 target=normalize(mat3(viewMatrix)*outward);
+        vNormal=normalize(mix(vNormal,target,amount*smoothstep(-.4,.44,dot(vNormal,target))));
+      }
     `);
-    shader.fragmentShader='uniform float shorten; varying vec3 fit;\n'+shader.fragmentShader
+    shader.fragmentShader='varying vec2 surfaceTone; uniform float shorten; varying vec3 fit;\n'+shader.fragmentShader
       .replace('#include <color_fragment>',`#include <color_fragment>
         float muscle=smoothstep(.55,.95,diffuseColor.r-diffuseColor.g);
+        float neutral=1.-smoothstep(.35,.72,diffuseColor.r-diffuseColor.g);
+        diffuseColor.rgb*=1.+neutral*(surfaceTone.x+surfaceTone.y*vec3(.032,-.018,-.023));
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.016,.009),muscle*shorten*.63);
         float hem=fit.y-.722+.017*smoothstep(.14,.21,fit.x);
         float waist=1.036-fit.y-.012*smoothstep(.09,.18,fit.x);
@@ -164,7 +248,7 @@ function styleAthlete(mesh){
         float heat=smoothstep(.76,.94,diffuseColor.r)*(1.-smoothstep(.14,.29,diffuseColor.b));
         diffuseColor.rgb=mix(diffuseColor.rgb,mix(navy,diffuseColor.rgb,heat*.72),fabric);
       `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-        roughnessFactor=mix(roughnessFactor,.9,fabric);`);
+        roughnessFactor=mix(roughnessFactor+.075*surfaceTone.y,.9,fabric);`);
   };
 }
 // Feather just the active overlay, preserving the original neutral skin and fault colours.
@@ -208,11 +292,25 @@ function addContacts(bones){
     shade.renderOrder=1;
     scene.add(shade);
     contacts.push({shade,bone,torso});
+    if(name.endsWith('ToeBase')||name.endsWith('Foot')){
+      const close=shade.clone();
+      close.material=mat.clone();
+      scene.add(close);
+      contacts.push({shade:close,bone,sole:true,toe:name.endsWith('ToeBase')});
+    }
   }
 }
 function updateContacts(){
-  for(const {shade,bone,torso} of contacts){
+  for(const {shade,bone,torso,sole,toe} of contacts){
     bone.getWorldPosition(shade.position);
+    if(sole){
+      const gap=Math.max(0,shade.position.y-(toe?.028:.074));
+      shade.visible=gap<.08;
+      shade.position.y=-.001;
+      shade.scale.setScalar((toe?.245:.22)+gap);
+      shade.material.uniforms.strength.value=.48*Math.exp(-55*gap);
+      continue;
+    }
     const h=Math.max(0,shade.position.y-(torso ? .12:.055));
     shade.visible=h<.48;
     shade.position.y=-.002;
