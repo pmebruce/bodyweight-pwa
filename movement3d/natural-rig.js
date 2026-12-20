@@ -129,8 +129,9 @@ export function createNaturalRig(model){
     resetDigits(h);const suffix=h.side==='Left'?'_l':'_r';
     for(const name of ['index','middle','ring','pinky']){
       const joints=[1,2,3].map(i=>[...rest.keys()].find(b=>b.name===name+'_0'+i+suffix));
+      const curl=amount*({index:.78,middle:.94,ring:1.12,pinky:1.32}[name]);
       const hinge=world(joints[1]).sub(world(joints[0])).normalize().cross(palm).normalize();
-      for(let i=0;i<3;i++)rotateWorld(joints[i],new T.Quaternion().setFromAxisAngle(hinge,[.7,1,.6][i]*amount).multiply(joints[i].getWorldQuaternion(new T.Quaternion())));
+      for(let i=0;i<3;i++)rotateWorld(joints[i],new T.Quaternion().setFromAxisAngle(hinge,[.7,1,.6][i]*curl).multiply(joints[i].getWorldQuaternion(new T.Quaternion())));
     }
     const finger=world(bones[h.side+'HandMiddle1']).sub(world(h.end)).normalize();
     orientSegment(h.side+'HandThumb1',h.side+'HandThumb2',finger.clone().addScaledVector(palm,.25),palm);
@@ -654,7 +655,7 @@ export function createNaturalRig(model){
         for(const [i,chain] of fingerBones.entries()){
           for(let j=0;j<2;j++){
             const bone=chain[j],dir=world(chain[j+1]).sub(world(bone)).normalize();
-            const target=fore.clone().addScaledVector(palm,.025+.045*j).addScaledVector(across,(1-i)*.022).normalize();
+            const target=fore.clone().addScaledVector(palm,.023+.047*j+.013*i).addScaledVector(across,(1.5-i)*.032).normalize();
             const q=new T.Quaternion().setFromUnitVectors(dir,target);
             rotateWorld(bone,q.multiply(bone.getWorldQuaternion(new T.Quaternion())));
           }
