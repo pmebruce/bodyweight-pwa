@@ -230,6 +230,34 @@ export function createNaturalRig(model){
   function raiseAboveFloor(root,up){let min=Infinity;for(const {mesh,indices} of floorSamples)for(const i of indices)min=Math.min(min,mesh.getVertexPosition(i,V()).applyMatrix4(mesh.matrixWorld).y);if(min<.001){root.y+=.001-min;rootAt(root,up);}return root;}
   const pointScale=.017,rad=Math.PI/180;
   function direction(f,xy,z=0){return f.front?V(xy[0],-xy[1],z):V(0,-xy[1],xy[0]);}
+  // Roll around the forefoot so lifting a heel does not drag the toes.
+  function toePivot(angle){
+    return V(0,.191*Math.sin(angle)+.074*(Math.cos(angle)-1),
+      .191*(1-Math.cos(angle))+.074*Math.sin(angle));
+  }
+  function jumpSquatLegs(t,up){
+    const smooth=T.MathUtils.smoothstep,start=.55,end=.79;
+    const u=T.MathUtils.clamp((t-start)/(end-start),0,1);
+    const air=4*u*(1-u),duration=MOTIONS.jumpsquat.duration;
+    const height=9.81*((end-start)*duration)**2/8;
+    const speed=4*height/(end-start);
+    // Match vertical velocity at takeoff and contact, then compress and recover.
+    const drive=(t-.38)/(start-.38),land=(t-end)/.095;
+    const y=t<.38?lerp(.946,.545,smooth(t,.035,.38)):
+      t<start?lerp(.545,.992,smooth(drive,0,1))+speed*.17*drive**2*(drive-1):
+      t<end ? .992+height*air:
+      t<.885?lerp(.992,.788,smooth(land,0,1))-speed*.095*land*(1-land)**2:
+      lerp(.788,.946,smooth(t,.885,1));
+    const depth=smooth(t,.035,.38)*(1-smooth(t,.38,start));
+    const cushion=smooth(t,end,.885)*(1-smooth(t,.885,1));
+    rootAt(V(0,y,-.035-.17*depth-.082*cushion),up);
+    const pitch=.44*(smooth(t,.47,start)-smooth(t,end,.85))+.18*air;
+    for(const f of feet){
+      const pos=V(f.s*.165,.074+height*air,-.048).add(toePivot(pitch));
+      solve(f,pos,V(f.s*.105,0,1),f.side+'UpLeg',f.side+'Leg',f.side+'Foot');
+      rotateWorld(f.foot,new T.Quaternion().setFromAxisAngle(V(1,0,0),pitch).multiply(f.footQ));
+    }
+  }
   function retarget(t){
     if(!motionCache.has(exercise))motionCache.set(exercise,createMotion(exercise));
     const f=motionCache.get(exercise).at(t),up=direction(f,f.axis),headUp=direction(f,[Math.sin(f.headA*rad),Math.cos(f.headA*rad)]);
@@ -272,6 +300,7 @@ export function createNaturalRig(model){
     if(exercise==='steptouch')stepTouchClap(t,up);
     if(exercise==='punch')straightPunch(t,up,headUp);
     if(exercise==='uppercut')uppercut(t,up,headUp);
+    if(exercise==='jumpsquat'){jumpSquatLegs(t,up);finishHands(f,t);model.updateMatrixWorld(true);return;}
     // Keep the full skin above the floor, then restore planted support targets.
     raiseAboveFloor(root,up);
     for(const foot of feet){const l=f['leg'+(foot.side==='Left'?'N':'F')],height=(128-l.end[1])*pointScale;const planted=height<.13||(height<.25&&l.ea<65&&l.ea>0);if(!planted)continue;
@@ -520,7 +549,8 @@ export function createNaturalRig(model){
     // Transfer weight before the free foot leaves the ground. The stepping
     // leg switches in a reverse lunge, the front leg still receives the load.
     const balance=ss(Math.min(phase,1-phase),0,.18);
-    const shift=reverse?.046*balance:-.045*Math.sin(Math.PI*step)+.029*low;
+    const transfer=ss(Math.min(phase,1-phase),0,.12);
+    const shift=reverse?.060*transfer:-.061*transfer*(1-step)+.029*low;
     const x=bend?s*.042*lean:lunge?s*shift:-s*(butt?.075*arc:.096*balance);
     const z=lunge?((reverse?-.48:.45)*step+.13*low*faultAmt):0;
     const y=lunge? .946-.139*step-.274*low:butt? .932+.019*arc:.945-.009*balance;
@@ -528,14 +558,18 @@ export function createNaturalRig(model){
     for(const f of feet){
       const main=f.s===s,heel=lunge&&!main?step:0;
       const fwd=lunge&&(reverse?!main:main)?step:0;
-      const pos=V(f.s*.138,.074+.098*heel+.085*Math.sin(Math.PI*fwd),-.048+(reverse?-.93:.93)*fwd);
-      if(heel)pos.y+=.005*Math.sin(Math.PI*heel);
+      const stride=Math.sin(Math.PI*fwd);
+      const pos=V(f.s*.138,.074+.095*stride**.72,-.048+(reverse?-.93:.93)*fwd);
+      if(heel)pos.add(toePivot(.60*heel));
       if(!bend&&!lunge&&main){
         const rotation=(butt?2.08*arc:.64*lift);
         const hip=world(f.upper);
         const goal=butt?hip.add(V(0,-f.L1-f.L2*Math.cos(rotation),-f.L2*Math.sin(rotation))):
           hip.add(V(s*.885*Math.sin(rotation),-.885*Math.cos(rotation),-.03));
-        pos.lerp(goal,ss(butt?arc:lift,0,.25));pos.y=Math.max(butt? .074+.17*arc*arc:.074,pos.y);
+        // Lift before sweeping out, then place the foot back on its mark.
+        const progress=butt?arc:lift;
+        pos.lerp(goal,ss(progress,.055,.32));
+        pos.y=Math.max(.074+(butt?.088:.034)*ss(progress,0,.38),pos.y);
       }
       solve(f,pos,V(f.s*.09,0,1),f.side+'UpLeg',f.side+'Leg',f.side+'Foot');
       const roll=butt&&main?1.75*arc*arc:.60*heel;
@@ -809,6 +843,7 @@ export function createNaturalRig(model){
       // arc so an unreachable wrist target cannot lock or flip the elbow.
       const knee=world(feet.find(f=>f.s===kickSide).lower);
       for(const {side,s,L1,L2} of hands){
+        collarMove({side,s},.32*(1-ka)**2,.065+.10*ka);
         const shoulder=world(bones[side+'Arm']);
         const angle=lerp(.06,Math.atan2(knee.z+.12-shoulder.z,knee.y+.265-shoulder.y),ka);
         const bend=.13+.12*ka;
@@ -818,7 +853,11 @@ export function createNaturalRig(model){
         const direction=(x,a)=>V(x,Math.sqrt(1-x*x)*Math.cos(a),Math.sqrt(1-x*x)*Math.sin(a));
         const upper=direction(upperX,angle+bend),fore=direction(foreX,angle-bend);
         const palm=V(-s,0,0),finger=direction(foreX*(1-.64*ka),angle-bend);
-        orientSegment(side+'Arm',side+'ForeArm',upper,palm);
+        // Spread the overhead twist across the upper arm and forearm.
+        // Return to facing palms before contact.
+        const turn=s*(1-ka)**2;
+        orientSegment(side+'Arm',side+'ForeArm',upper,palm.clone().applyAxisAngle(upper,2.15*turn));
+        palm.applyAxisAngle(fore,1.38*turn);
         orientSegment(side+'ForeArm',side+'Hand',fore,palm);
         orientSegment(side+'Hand',side+'HandMiddle1',finger,palm);
         openHand(side,s,finger,palm);
