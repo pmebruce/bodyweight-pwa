@@ -22,5 +22,9 @@ for(let i=0;i<=240;i++){
  for(const m of rig.meshes){m.skeleton.update();const si=m.geometry.attributes.skinIndex,sw=m.geometry.attributes.skinWeight;for(let v=0;v<si.count;v++){let l=0,r=0;for(let k=0;k<4;k++){const n=m.skeleton.bones[si.array[v*4+k]].name,w=sw.array[v*4+k];if(/^(hand_l|(?:thumb|index|middle|ring|pinky)_.*_l)$/.test(n))l+=w;if(/^(hand_r|(?:thumb|index|middle|ring|pinky)_.*_r)$/.test(n))r+=w;}if(l<.5&&r<.5)continue;const p=m.getVertexPosition(v,new T.Vector3()).applyMatrix4(m.matrixWorld).sub(chest).dot(right);if(l>.5)left=Math.min(left,p);if(r>.5)other=Math.max(other,p);}}
  const gap=left-other;minGap=Math.min(minGap,gap);assert(gap>=.002,'Hand surfaces must not cross: '+gap);}
 }
+if(exercise==='kickclap'){
+ assert(maxBend<10*Math.PI/180,'Keep both wrists aligned through the sweep');
+ assert(minGap<.010,'Hands must come within 1 cm for the clap');
+}
 assert(maxBend<.7,'Wrists must not bend beyond 40 degrees');assert(maxStep<.2,'No wrist or arm rotation jumps');console.log({exercise,maxBendDegrees:maxBend*180/Math.PI,maxStepDegrees:maxStep*180/Math.PI,minGap});
 }
