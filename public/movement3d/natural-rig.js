@@ -258,6 +258,26 @@ export function createNaturalRig(model){
       rotateWorld(f.foot,new T.Quaternion().setFromAxisAngle(V(1,0,0),pitch).multiply(f.footQ));
     }
   }
+  // Keep both bones in one bend plane. Independent shortest-arc aims can
+  // counter-rotate the elbow skin by almost 180 degrees at lockout.
+  function floorPress(t){
+    const lift=liftAt(t);
+    for(const h of hands){
+      const {s,side}=h;
+      const low=Math.asin(T.MathUtils.clamp((world(h.upper).y-.046)/h.L1,-.45,.45));
+      const angle=lerp(Math.PI/2+low,.085,lift);
+      const reach=Math.sin(angle);
+      const upper=V(s*.6*reach,Math.cos(angle),.8*reach);
+      const fore=V(-s*.075*lift,1,-.045*lift).normalize();
+      const palm=V(-s*.8,0,.6);
+      palm.addScaledVector(fore,-palm.dot(fore)).normalize();
+      const bend=new T.Quaternion().setFromUnitVectors(fore,upper);
+      orientSegment(side+'Arm',side+'ForeArm',upper,palm.clone().applyQuaternion(bend));
+      orientSegment(side+'ForeArm',side+'Hand',fore,palm);
+      orientSegment(side+'Hand',side+'HandMiddle1',fore,palm);
+      closeFist(h,palm);
+    }
+  }
   function retarget(t){
     if(!motionCache.has(exercise))motionCache.set(exercise,createMotion(exercise));
     const f=motionCache.get(exercise).at(t),up=direction(f,f.axis),headUp=direction(f,[Math.sin(f.headA*rad),Math.cos(f.headA*rad)]);
@@ -280,6 +300,7 @@ export function createNaturalRig(model){
     }
     const pelvisFrame=bones.Hips.getWorldQuaternion(new T.Quaternion()).multiply(rest.get(bones.Hips).wq.clone().invert());
     for(const [name,side] of [['N','Left'],['F','Right']])for(const [kind,a,b,c,source1,source2] of [['arm','Arm','ForeArm','Hand',20,16],['leg','UpLeg','Leg','Foot',26.5,26]]){
+      if(exercise==='dbfloorpress'&&kind==='arm')continue;
       const l=f[kind+name],u=[l.mid[0]-l.root[0],l.mid[1]-l.root[1]],v=[l.end[0]-l.mid[0],l.end[1]-l.mid[1]];
       let zm=l.zm,ze=l.ze-l.zm;
       if(f.front){if(Math.abs(zm)<1e-6&&l.fu<.99)zm=Math.sqrt(Math.max(0,source1**2-u[0]**2-u[1]**2));if(Math.abs(ze)<1e-6&&l.fs<.99)ze=Math.sqrt(Math.max(0,source2**2-v[0]**2-v[1]**2));}
@@ -301,6 +322,7 @@ export function createNaturalRig(model){
     if(exercise==='punch')straightPunch(t,up,headUp);
     if(exercise==='uppercut')uppercut(t,up,headUp);
     if(exercise==='jumpsquat'){jumpSquatLegs(t,up);finishHands(f,t);model.updateMatrixWorld(true);return;}
+    if(exercise==='dbfloorpress')floorPress(t);
     // Keep the full skin above the floor, then restore planted support targets.
     raiseAboveFloor(root,up);
     for(const foot of feet){const l=f['leg'+(foot.side==='Left'?'N':'F')],height=(128-l.end[1])*pointScale;const planted=height<.13||(height<.25&&l.ea<65&&l.ea>0);if(!planted)continue;
@@ -316,7 +338,8 @@ export function createNaturalRig(model){
     if(exercise==='pullup'||exercise==='dips'){
       for(const h of hands){const l=f['arm'+(h.side==='Left'?'N':'F')];h.target.copy(f.front?V((l.end[0]-100)*pointScale,(128-l.end[1])*pointScale,0):V(h.s*.21,(128-l.end[1])*pointScale+.025,(l.end[0]-100)*pointScale));if(exercise==='pullup'){h.target.y-=.065;h.target.z=-.025;}else{h.target.z=-.49;}solve(h,h.target,exercise==='pullup'?V(h.s,0,-.3):V(h.s*.2,0,-1),h.side+'Arm',h.side+'ForeArm',h.side+'Hand');}
     }
-    finishHands(f,t);model.updateMatrixWorld(true);raiseAboveFloor(root,up);
+    if(exercise==='dbfloorpress')floorPress(t);else finishHands(f,t);
+    model.updateMatrixWorld(true);raiseAboveFloor(root,up);
     model.updateMatrixWorld(true);
   }
   // Whole-body strength poses replace projected 2D keyframes for these references.

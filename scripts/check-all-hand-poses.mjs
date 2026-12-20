@@ -6,6 +6,16 @@ for(const name of Object.keys(MOTIONS)){
   const t=i/128;rig.pose(t);const source=motion.at(t),rotations=[];
   for(const h of rig.hands){
    const type=source['arm'+(h.side==='Left'?'N':'F')].hand,wrist=h.end.getWorldPosition(new T.Vector3()),fore=wrist.clone().sub(h.lower.getWorldPosition(new T.Vector3())).normalize(),finger=rig.bones[h.side+'HandMiddle1'].getWorldPosition(new T.Vector3()).sub(wrist).normalize(),bend=Math.acos(T.MathUtils.clamp(fore.dot(finger),-1,1));maxBend=Math.max(maxBend,bend);rotations.push(h.end.getWorldQuaternion(new T.Quaternion()));
+   if(name==='dbfloorpress'){
+    // Measure relative skin rotation, not just the wrist angle. Opposing
+    // rolls collapse the elbow even when the arm looks straight in bone space.
+    const delta=b=>b.getWorldQuaternion(new T.Quaternion()).multiply(rig.rest.get(b).wq.clone().invert());
+    const rotation=delta(h.upper).angleTo(delta(h.lower));
+    assert(rotation<Math.PI/2,'floor press elbow twist at '+t);
+    const elbow=h.lower.getWorldPosition(new T.Vector3());
+    assert(fore.y>.99 && elbow.y>.035,'floor press support at '+t);
+    if(t===0)assert(elbow.y<.065,'floor press elbow hovering');
+   }
    if(type==='fist'){
     assert(bend<(['dbgoblet','dbtricep','dbbridge','dbrenegade'].includes(name)?.66:.01),name+' wrist must align with grip');const suffix=h.side==='Left'?'_l':'_r',third=[...rig.rest.keys()].find(b=>b.name==='middle_03'+suffix),original=rig.rest.get(third).wp.distanceTo(rig.rest.get(h.end).wp);assert(third.getWorldPosition(new T.Vector3()).distanceTo(wrist)<original*.9,name+' fingers must actually close');fistChecks++;
    }
