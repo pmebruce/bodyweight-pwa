@@ -117,13 +117,19 @@ export default function Settings() {
             ))}
           </div>
         </Row>
-        <Row icon="user" title="髮型">
+        <Row icon="user" title="3D 教練">
+          <div className="chips">
+            <button className="chip" aria-pressed={s.warrior !== false} onClick={() => updateSettings({ warrior: true })}>武士 V3</button>
+            <button className="chip" aria-pressed={s.warrior === false} onClick={() => updateSettings({ warrior: false })}>經典</button>
+          </div>
+        </Row>
+        {s.warrior === false && <Row icon="user" title="髮型">
           <div className="chips">
             {HAIRS.map(([k, label]) => (
               <button key={k} className="chip" aria-pressed={(s.hair ?? 'C') === k} onClick={() => updateSettings({ hair: k })}>{label}</button>
             ))}
           </div>
-        </Row>
+        </Row>}
         <iframe className="avatar-preview" title="角色預覽" src={`${import.meta.env.BASE_URL}movement3d/index.html?exercise=squat&t=0.05&hud=0&preview=1`} />
       </div>
 

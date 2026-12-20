@@ -78,6 +78,7 @@ export interface Settings {
   vibrate: boolean
   /** 3D/2D demo character */
   skin?: 'light' | 'medium' | 'tan' | 'deep'
+  warrior?: boolean
   hair?: '' | 'A' | 'B' | 'C'
   body?: 'male' | 'female'
 }
