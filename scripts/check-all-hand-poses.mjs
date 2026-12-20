@@ -17,6 +17,10 @@ for(const name of Object.keys(MOTIONS)){
   if(previous)for(let j=0;j<2;j++)maxStep=Math.max(maxStep,rotations[j].angleTo(previous[j]));previous=rotations;
   for(const mesh of rig.meshes){mesh.skeleton.update();assert(mesh.skeleton.boneMatrices.every(Number.isFinite),name+' skeleton invalid');}
  }
+ if(['steptouch','sidelunge','crunch','situp','sidecrunch','bicycle'].includes(name)){
+  assert(maxBend<18*Math.PI/180,name+' wrist strays too far from forearm');
+  assert(maxStep<10*Math.PI/180,name+' abrupt hand rotation');
+ }
  assert(maxStep<Math.PI/2,name+' wrist flips suddenly');report.push({name,maxBendDegrees:maxBend*180/Math.PI,maxStepDegrees:maxStep*180/Math.PI,fistChecks,contactChecks});
 }
 console.log(JSON.stringify({exercises:report.length,frames:report.length*128,report},null,2));
