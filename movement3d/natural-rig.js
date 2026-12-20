@@ -376,27 +376,52 @@ export function createNaturalRig(model){
       orientSegment(h.side+'Hand',h.side+'HandMiddle1',V(h.s*.085,.083,1),V(0,-1,0));
     }
   }
+  const circleFingers=Object.fromEntries(hands.map(({side})=>[side,
+    ['index','middle','ring','pinky'].map(name=>[1,2,3].map(i=>
+      [...rest.keys()].find(b=>b.name===name+'_0'+i+(side==='Left'?'_l':'_r'))))
+  ]));
   function pose(t){const q=exercise==='squat'||exercise==='pushup'?repDepth(t):depthAt(t);
     for(const [b,r] of rest){b.position.copy(r.p);b.quaternion.copy(r.q);}model.updateMatrixWorld(true);
     if(exercise==='dbcurl'){curl(t);return;}
     if(['dbfarmer','dbgoblet','dbrdl'].includes(exercise)){referencedStrength(t);return;}
     if(!['squat','pushup','lunge','jack','armcircle','kickclap'].includes(exercise)){retarget(t);applyFault();secondaryHead(t);model.updateMatrixWorld(true);return;}
     if(exercise==='armcircle'){
-      // A moderate cone around the outstretched arm, with independent shoulder motion.
-      // The neck, chest and pelvis do not inherit the old projected shrug/bob.
-      const phase=2*Math.PI*t,c=Math.cos(phase),sn=Math.sin(phase),up=V(0,1,0);
-      const f0=feet[0],hp=rest.get(f0.upper).wp,rootRest=rest.get(bones.Hips).wp,dx=.18-Math.abs(hp.x),dz=-.048-(hp.z-rootRest.z);
-      const y=.074+Math.sqrt((f0.L1+f0.L2-.022)**2-dx*dx-dz*dz)-(hp.y-rootRest.y);// knees unlocked, not braced straight
+      // Move both arms around a shoulder-height cone. The elbow flexes toward
+      // the front of the body throughout, rather than reversing at the bottom.
+      const a=2*Math.PI*t,up=V(0,1,0);
+      const f0=feet[0],hp=rest.get(f0.upper).wp,rootRest=rest.get(bones.Hips).wp;
+      const dx=.175-Math.abs(hp.x),dz=-.048-(hp.z-rootRest.z);
+      const y=.074+Math.sqrt((f0.L1+f0.L2-.007)**2-dx*dx-dz*dz)-(hp.y-rootRest.y);
       rootAt(V(0,y,0),up);torso(up);
       for(const f of feet){
-        f.target.set(f.s*.18,.074,-.048);solve(f,f.target,V(f.s*.12,0,1),f.side+'UpLeg',f.side+'Leg',f.side+'Foot');rotateWorld(f.foot,f.footQ);
-        // Only a small scapular contribution; never rotate the spine or neck.
-        const shoulder=bones[f.side+'Shoulder'];rotateWorld(shoulder,new T.Quaternion().setFromAxisAngle(V(0,0,1),f.s*.025*c).multiply(rest.get(shoulder).wq));
-        aim(f.side+'Arm',f.side+'ForeArm',V(f.s*Math.sqrt(1-.42**2),.42*c,.42*sn));
-        const fore=V(f.s*Math.sqrt(1-.50**2),.50*c-.045,.50*sn);
-        aim(f.side+'ForeArm',f.side+'Hand',fore);aim(f.side+'Hand',f.side+'HandMiddle1',fore);
+        const {side,s}=f;
+        f.target.set(s*.175,.074,-.048);
+        solve(f,f.target,V(s*.12,0,1),side+'UpLeg',side+'Leg',side+'Foot');
+        rotateWorld(f.foot,f.footQ);
+        const shoulder=bones[side+'Shoulder'];
+        const glide=new T.Quaternion().setFromEuler(new T.Euler(0,-s*.048*Math.sin(a),s*.032*Math.cos(a)));
+        rotateWorld(shoulder,glide.multiply(rest.get(shoulder).wq));
+        const reach=V(s*Math.sqrt(1-.437**2),.437*Math.cos(a),.437*Math.sin(a));
+        const bend=V(0,-.012,.052);
+        const upper=reach.clone().sub(bend).normalize(),fore=reach.clone().add(bend).normalize();
+        aim(side+'Arm',side+'ForeArm',upper);
+        const palm=V(0,-1,0).addScaledVector(fore,fore.y).normalize();
+        orientSegment(side+'ForeArm',side+'Hand',fore,palm);
+        orientSegment(side+'Hand',side+'HandMiddle1',fore,palm);
+        // Keep the digits together and almost straight, including on the downstroke.
+        const across=fore.clone().cross(palm).multiplyScalar(-s);
+        const fingerBones=circleFingers[side];
+        for(const [i,chain] of fingerBones.entries()){
+          for(let j=0;j<2;j++){
+            const bone=chain[j],dir=world(chain[j+1]).sub(world(bone)).normalize();
+            const target=fore.clone().addScaledVector(palm,.025+.045*j).addScaledVector(across,(1-i)*.022).normalize();
+            const q=new T.Quaternion().setFromUnitVectors(dir,target);
+            rotateWorld(bone,q.multiply(bone.getWorldQuaternion(new T.Quaternion())));
+          }
+        }
+        aim(side+'HandThumb1',side+'HandThumb2',fore.clone().addScaledVector(across,.42).addScaledVector(palm,.22));
+        aim(side+'HandThumb2',side+'HandThumb3',fore.clone().addScaledVector(across,.20).addScaledVector(palm,.11));
       }
-      model.updateMatrixWorld(true);raiseAboveFloor(V(0,y,0),up);
     }else if(exercise==='kickclap'){
       // One kick per half loop. Weight shifts over the bent standing leg first, the kicking leg
       // swings almost straight from the hip to waist height, the trunk curls slightly forward, and the
@@ -471,8 +496,8 @@ export function createNaturalRig(model){
         aim(h.side+'ForeArm',h.side+'Hand',V(-h.s*(.05+.21*reach),-Math.cos(bend),Math.sin(bend)));
       }
     }
-    if(exercise!=='pushup'&&exercise!=='kickclap')for(const h of hands){
-      const fore=world(h.end).sub(world(h.lower)).normalize(),palm=exercise==='armcircle'?V(0,-1,0):exercise==='jack'?V(0,0,1):V(-h.s,0,0);
+    if(exercise!=='armcircle'&&exercise!=='pushup'&&exercise!=='kickclap')for(const h of hands){
+      const fore=world(h.end).sub(world(h.lower)).normalize(),palm=exercise==='jack'?V(0,0,1):V(-h.s,0,0);
       orientSegment(h.side+'ForeArm',h.side+'Hand',fore,palm);orientSegment(h.side+'Hand',h.side+'HandMiddle1',fore,palm);
       if(exercise==='lunge'||exercise==='squat')relaxDigits(h,palm);
     }
