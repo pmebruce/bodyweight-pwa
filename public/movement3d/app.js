@@ -256,7 +256,22 @@ function view(){
 }
 const resize=new ResizeObserver(()=>{renderer.setSize($('viewport').clientWidth,$('viewport').clientHeight,false);view();});resize.observe($('viewport'));
 document.querySelectorAll('[data-angle]').forEach(b=>b.onclick=()=>selectPreset(b.dataset.angle));$('muscle').onclick=()=>{highlighted=!highlighted;$('muscle').setAttribute('aria-pressed',String(highlighted));rig?.setHighlight(highlighted);needsRender=true;};
-addEventListener('message',e=>{if(e.source!==parent||e.origin!==location.origin||e.data?.type!=='movement3d-control')return;playing=!!e.data.playing;if([.5,.75,1,2].includes(e.data.speed))speed=e.data.speed;if(typeof e.data.kg==='number'&&Number.isFinite(e.data.kg)&&normalizeKg(e.data.kg)!==kg){kg=normalizeKg(e.data.kg);if(dumbbells.length){setDumbbellKg(dumbbells,kg);rig.pose(time);updateDumbbells(dumbbells,rig,bodyModel);view();needsRender=true;}}});
+let reportProgress=false, lastReport=-Infinity;
+addEventListener('keydown',e=>{if(e.key==='Escape' && reportProgress)post('movement3d-exit');});
+addEventListener('message',e=>{
+  if(e.source!==parent||e.origin!==location.origin)return;
+  if(e.data?.type==='movement3d-seek' && Number.isFinite(e.data.position)){
+    playing=false;
+    time=T.MathUtils.clamp(e.data.position,0,1);
+    prevTime=time;
+    lastPose=NaN;
+    return;
+  }
+  if(e.data?.type!=='movement3d-control')return;
+  playing=!!e.data.playing;
+  reportProgress=!!e.data.reportProgress;
+  if([.25,.5,.75,1,1.25,1.5,2].includes(e.data.speed))speed=e.data.speed;
+  if(typeof e.data.kg==='number'&&Number.isFinite(e.data.kg)&&normalizeKg(e.data.kg)!==kg){kg=normalizeKg(e.data.kg);if(dumbbells.length){setDumbbellKg(dumbbells,kg);rig.pose(time);updateDumbbells(dumbbells,rig,bodyModel);view();needsRender=true;}}});
 renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();fail('WebGL context lost');});
 async function load(){const parts=Array.from({length:10},(_,i)=>`assets/human-${String(i).padStart(2,'0')}.bin`);const chunks=await Promise.all(parts.map(async path=>{const r=await fetch(path);if(!r.ok)throw Error('Model fetch failed');return new Uint8Array(await r.arrayBuffer());}));const bytes=new Uint8Array(chunks.reduce((a,b)=>a+b.length,0));let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.length;}const raw=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(),gltf=await new GLTFLoader().parseAsync(raw,'');if(disposed)return;const body=new T.Group();body.scale.setScalar(1.8/1.680323797);body.add(gltf.scene);scene.add(body);bodyModel=body;softenFace(body);const avatar=readAvatar(params);createBodyFullness(body).setFull(true);applyBody(body,avatar.body);slimArms(body,avatar.body);addHair(body,avatar.hair,avatar.skin);rig=createNaturalRig(body);applySkin(rig.meshes,avatar.skin);rig.meshes.forEach(styleAthlete);rig.meshes.forEach(softenOverlay);addContacts(rig.bones);dumbbells=attachDumbbells(rig,body,meta.db,exercise,kg);rig.setExercise(exercise);rig.setHighlight(highlighted);
  fitBounds();if(faultOn)applyFaultState();rig.pose(time);updateDumbbells(dumbbells,rig,bodyModel);lastPose=time;updateHud();view();$("loading").hidden=true;post('movement3d-ready');}
@@ -288,7 +303,11 @@ function applyFaultState(){
   cue.hidden=false;cue.className=bad?'bad':'good';cue.textContent=bad?`✗ 錯誤：${fault.bad}`:`✓ 正確：${fault.good}`;
   rig?.setFault(bad?1:0,bad?fault.bones:null);rig?.setHighlight(faultOn?false:highlighted);document.querySelector('.legend').hidden=faultOn;$('muscle').disabled=faultOn;lastPose=NaN;fitBounds();view();needsRender=true;
 }
-function frame(now){const dt=Math.min((now-last)/1000,.05);last=now;if(!document.hidden){if(playing&&rig){time=(time+dt*speed/duration)%1;if(faultOn&&time<prevTime){faultLoop++;applyFaultState();}prevTime=time;}if(rig&&lastPose!==time){rig.pose(time);updateDumbbells(dumbbells,rig,bodyModel);lastPose=time;needsRender=true;updateHud();}if(needsRender){updateContacts();(headcam&&rig&&aimHead()),renderer.render(scene,camera);needsRender=false;}}raf=requestAnimationFrame(frame);}view();raf=requestAnimationFrame(frame);
+function frame(now){const dt=Math.min((now-last)/1000,.05);last=now;if(!document.hidden){if(playing&&rig){time=(time+dt*speed/duration)%1;if(faultOn&&time<prevTime){faultLoop++;applyFaultState();}prevTime=time;}if(reportProgress && playing && rig && now-lastReport>=50){
+    parent.postMessage({type:'movement3d-progress',position:time},location.origin);
+    lastReport=now;
+  }
+  if(rig&&lastPose!==time){rig.pose(time);updateDumbbells(dumbbells,rig,bodyModel);lastPose=time;needsRender=true;updateHud();}if(needsRender){updateContacts();(headcam&&rig&&aimHead()),renderer.render(scene,camera);needsRender=false;}}raf=requestAnimationFrame(frame);}view();raf=requestAnimationFrame(frame);
 addEventListener('pagehide',()=>{disposed=true;cancelAnimationFrame(raf);resize.disconnect();scene.traverse(o=>{o.geometry?.dispose();for(const m of o.material?(Array.isArray(o.material)?o.material:[o.material]):[])m.dispose();});renderer.dispose();},{once:true});
 
 addEventListener('storage',e=>{if(e.key==='bwfit:data:v1'&&!params.has('avatar')){const a=readAvatar(params);if(JSON.stringify(a)!==sessionStorage.getItem('m3d-avatar'))location.reload();}});

@@ -5,28 +5,19 @@ import { TARGETS, targetLabels } from '../components/figure/anatomy'
 import { Difficulty, Empty, PageHeader } from '../components/ui'
 import Icon from '../components/Icon'
 import { navigate } from '../lib/router'
-import { useState } from 'react'
 import { useStore } from '../lib/store'
 import { fmtKg, suggestKg } from '../lib/weights'
 import { WeightLine } from '../components/Charts'
 
-/** demo playback speeds, cycled by the speed chip */
-const SPEEDS = [1, 2, 0.75, 0.5] as const
-
 export default function ExerciseDetail({ id }: { id: string }) {
   const ex = EX_MAP[id]
   const { data } = useStore()
-  const [si, setSi] = useState(0)
-  const speed = SPEEDS[si] ?? 1
   if (!ex) return <div className="page"><PageHeader title="找不到動作" back="/library" /><Empty icon="🤔" title="這個動作不存在" /></div>
   return (
     <div className="page with-cta">
       <PageHeader title={ex.name} subtitle={ex.en} back="/library" />
       <motion.div className="demo-stage" initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 26 }}>
-        <ExerciseDemo key={ex.demo} demo={ex.demo} speed={speed} kg={ex.cat === 'db' ? suggestKg(data.weights, ex.id).kg : undefined} />
-        <button className="speed-btn" onClick={() => setSi((i) => (i + 1) % SPEEDS.length)} aria-label={`播放速度 ${speed} 倍，點一下切換`}>
-          {speed}× 速度
-        </button>
+        <ExerciseDemo key={ex.demo} demo={ex.demo} kg={ex.cat === 'db' ? suggestKg(data.weights, ex.id).kg : undefined} />
       </motion.div>
 
       <div className="detail-tags">
