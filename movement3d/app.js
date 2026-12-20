@@ -21,7 +21,8 @@ const scene=new T.Scene(),camera=new T.PerspectiveCamera(35,1,.1,40);let angle=m
 document.body.style.background='radial-gradient(ellipse at 50% 39%, #fff 0%, #eef3f4 53%, #c9d7db 110%)';
 scene.add(new T.HemisphereLight(0xfff6ec,0xc6d3df,.93));
 const key=new T.DirectionalLight(0xfff3e6,2.92);
-if(exercise==='armcircle')key.position.set(-2.2,4.2,4.9);
+const raisedArms=['armcircle','jack','dbpress','dblateral','dbtricep'].includes(exercise);
+if(raisedArms)key.position.set(-2.2,4.2,4.9);
 else key.position.set(-3.4,4.7,3.0);
 key.castShadow=true;
 key.shadow.mapSize.set(1024,1024);
@@ -99,7 +100,7 @@ function smoothSkin(g){
 function styleAthlete(mesh){
   const g=mesh.geometry, pos=g.attributes.position;
   const correction=new Float32Array(pos.count*3),tone=new Float32Array(pos.count*2);
-  const circle=exercise==='armcircle';
+
   const coords=new Float32Array(pos.count*3),profile=new Float32Array(pos.count*4);
   const sides=new Float32Array(pos.count*2);
   const axes=['Left','Right'].map(side=>{
@@ -116,7 +117,7 @@ function styleAthlete(mesh){
     p.fromBufferAttribute(pos,i).applyMatrix4(mesh.matrixWorld);
     // Across the top of the shoulder, let the clavicle carry the trapezius.
     // Pulling the inner vertices with the humerus pinches the neckline.
-    if(circle&&p.y>1.40&&Math.abs(p.x)<.28){
+    if(raisedArms&&p.y>1.40&&Math.abs(p.x)<.28){
       const {skinIndex,skinWeight}=g.attributes;
       let humerus=-1,collar=-1;
       for(let j=i*4;j<i*4+4;j++){
@@ -153,7 +154,7 @@ function styleAthlete(mesh){
     // Sculpt shallow paired forms in the bind pose. These follow the torso
     // through skinning and never depend on the selected highlight colour.
     const x=Math.abs(p.x),frontMask=core*T.MathUtils.smoothstep(p.z,.01,.082);
-    if(circle){
+    if(raisedArms){
       const cap=bell((x-.204)/.052)*T.MathUtils.smoothstep(h,1.421,1.502);
       p.y+=.018*cap;
     }
@@ -173,6 +174,10 @@ function styleAthlete(mesh){
       const tip=toes*T.MathUtils.smoothstep(p.z,.15,.182);
       shade-=.22*web*tip;
       p.z-=.002*web*tip;
+    }
+    if(exercise==='pushup'||exercise==='diamond'){
+      // Small pectoral shortening as the elbows extend, independent of overlay.
+      profile[4*i+1]=.006*pec*frontMask;
     }
     tone.set([shade,digit+toes],2*i);
     // Bell-shaped displacements in metres, tapered to zero at joint seams.
@@ -195,7 +200,7 @@ function styleAthlete(mesh){
       radial.copy(p).sub(a).addScaledVector(v,-u);
       const front=T.MathUtils.smoothstep(radial.z,-.03,.03);
       profile.set([.008*arm*front*bell((u-.54)/.24),
-        .005*arm*(1-front)*bell((u-.47)/.3),
+        profile[4*i+1]+.005*arm*(1-front)*bell((u-.47)/.3),
         .005*leg*front*bell((u-.57)/.28),
         .004*arm*bell((u-.13)/.2)],4*i);
     }
@@ -203,7 +208,7 @@ function styleAthlete(mesh){
     p.applyMatrix4(inv);
     pos.setXYZ(i,p.x,p.y,p.z);
   }
-  if(circle)g.attributes.skinWeight.needsUpdate=true;
+  if(raisedArms)g.attributes.skinWeight.needsUpdate=true;
   pos.needsUpdate=true;
   g.computeVertexNormals();
   smoothSkin(g);
@@ -215,8 +220,8 @@ function styleAthlete(mesh){
   g.setAttribute('muscleShape',new T.BufferAttribute(profile,4));
   g.setAttribute('bodySide',new T.BufferAttribute(sides,2));
   const mat=mesh.material;
-  mat.roughness=circle?.68:.55;
-  mat.customProgramCacheKey=()=>circle?'circles':'base';
+  mat.roughness=raisedArms?.68:.55;
+  mat.customProgramCacheKey=()=>raisedArms?'overhead':'base';
   mat.onBeforeCompile=shader=>{
     shader.uniforms.shorten=contraction;
     Object.assign(shader.uniforms,{armCenters,leftEffort:tension[0],rightEffort:tension[1],ribLift});
@@ -245,7 +250,7 @@ function styleAthlete(mesh){
     `).replace('#include <skinning_vertex>',`#include <skinning_vertex>
       // Soften the transition between upper and lower arm normals in the
       // posed frame. Restrict it to outer surfaces of the joint itself.
-      ${circle?`
+      ${raisedArms?`
       // Blend out the clavicle crease only as the arm rises.
       float elevation=smoothstep(-.09,.102,armCenters[1].y-armCenters[0].y);
       float outer=abs((modelMatrix*vec4(transformed,1.)).x);
@@ -258,7 +263,7 @@ function styleAthlete(mesh){
         vec3 lower=wp-mix(armCenters[1],armCenters[3],bodySide.x);
         vec3 outward=length(upper)<length(lower)?upper:lower;
         float amount=length(upper)<length(lower)?
-          ${circle?'.31':'.68'}*(1.-smoothstep(.071,.135,length(upper))):
+          ${raisedArms?'.31':'.68'}*(1.-smoothstep(.071,.135,length(upper))):
           .83*(1.-smoothstep(.050,.092,length(lower)));
         vec3 target=normalize(mat3(viewMatrix)*outward);
         vNormal=normalize(mix(vNormal,target,amount*smoothstep(-.4,.44,dot(vNormal,target))));
