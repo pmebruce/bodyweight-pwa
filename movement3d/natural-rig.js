@@ -674,8 +674,43 @@ export function createNaturalRig(model){
     ['index','middle','ring','pinky'].map(name=>[1,2,3].map(i=>
       [...rest.keys()].find(b=>b.name===name+'_0'+i+(side==='Left'?'_l':'_r'))))
   ]));
+  // Low-impact step jack: each half-cycle starts and ends with both
+  // feet together. The supporting ankle stays fixed through the entire step.
+  function stepJack(t){
+    const phase=(2*t)%1,side=(t<.5)!==flipped?1:-1;
+    const u=Math.min(phase,1-phase),smooth=T.MathUtils.smoothstep;
+    const step=smooth(u,.052,.45),air=Math.sin(Math.PI*step);
+    const open=.5-.5*Math.cos(phase*2*Math.PI);
+    const load=smooth(u,.0,.175);
+    const x=side*(-.060*load+.122*smooth(u,.20,.48));
+    const y=.943-.039*step-.006*air;
+    rootAt(V(x,y,-.035-.019*step),V(0,1,0));
+    spinePitch(.017+.032*open,.01);
+    for(const f of feet){
+      const moving=f.s===side;
+      f.target.set(f.s*(.092+(moving ? .318*step:0)),.074+(moving ? .042*air:0),-.048);
+      solve(f,f.target,V(f.s*(.06+(moving ? .23*step:0)),0,1),f.side+'UpLeg',f.side+'Leg',f.side+'Foot');
+      rotateWorld(f.foot,f.footQ);
+    }
+    // Elevate both clavicles progressively. Keep the arm sweep slightly
+    // forward of the frontal plane, without forcing the neck to follow.
+    const a=.14+2.77*open,foreAngle=a+.055-.06*Math.sin(2*Math.PI*phase);
+    for(const h of hands){
+      const {s,side:name}=h;
+      collarMove(h,.254*open,.065*Math.sin(a));
+      const upper=V(s*Math.sin(a),-Math.cos(a),.18*Math.sin(a));
+      const fore=V(s*Math.sin(foreAngle),-Math.cos(foreAngle),.09+.185*Math.sin(foreAngle)).normalize();
+      const palm=V(0,0,1);
+      aim(name+'Arm',name+'ForeArm',upper);
+      orientSegment(name+'ForeArm',name+'Hand',fore,palm);
+      orientSegment(name+'Hand',name+'HandMiddle1',fore,palm);
+      relaxDigits(h,palm,.095);
+    }
+    model.updateMatrixWorld(true);
+  }
   function pose(t){const q=exercise==='squat'||exercise==='pushup'?repDepth(t):depthAt(t);
     for(const [b,r] of rest){b.position.copy(r.p);b.quaternion.copy(r.q);}model.updateMatrixWorld(true);
+    if(exercise==='stepjack'){stepJack(t);return;}
     if(exercise==='superman'||exercise==='burpee'||exercise==='dbrenegade'){
       if(exercise==='burpee')burpee(t);
       else if(exercise==='superman')proneRaise(t);
