@@ -632,16 +632,21 @@ export function createNaturalRig(model){
       const f0=feet[0],hp=rest.get(f0.upper).wp,rootRest=rest.get(bones.Hips).wp;
       const dx=.175-Math.abs(hp.x),dz=-.048-(hp.z-rootRest.z);
       const y=.074+Math.sqrt((f0.L1+f0.L2-.007)**2-dx*dx-dz*dz)-(hp.y-rootRest.y);
-      rootAt(V(0,y,0),up);torso(up);
+      // Preserve the authored thoracic and cervical curves. Aligning every
+      // spine segment with world up pulled the head behind the shoulder line.
+      rootAt(V(0,y,0),up);
+      const rise=Math.cos(a),sweep=Math.sin(a);
       for(const f of feet){
         const {side,s}=f;
         f.target.set(s*.175,.074,-.048);
         solve(f,f.target,V(s*.12,0,1),side+'UpLeg',side+'Leg',side+'Foot');
         rotateWorld(f.foot,f.footQ);
+        // The clavicle carries part of the reach before the upper arm rotates.
         const shoulder=bones[side+'Shoulder'];
-        const glide=new T.Quaternion().setFromEuler(new T.Euler(0,-s*.048*Math.sin(a),s*.032*Math.cos(a)));
+        const glide=new T.Quaternion().setFromEuler(new T.Euler(0,-s*(.02+.112*sweep),s*(.095+.067*rise),'YZX'));
         rotateWorld(shoulder,glide.multiply(rest.get(shoulder).wq));
-        const reach=V(s*Math.sqrt(1-.437**2),.437*Math.cos(a),.437*Math.sin(a));
+        const reach=V(s*Math.sqrt(1-.422**2),.422*rise,.422*sweep);
+        reach.applyAxisAngle(up,-s*.115);
         // Small tangential lag keeps the elbow soft throughout the circle.
         const bend=V(0,-.012+.022*Math.sin(a),.052-.022*Math.cos(a));
         const upper=reach.clone().sub(bend).normalize(),fore=reach.clone().add(bend).normalize();
