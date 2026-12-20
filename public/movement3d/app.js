@@ -42,19 +42,60 @@ scene.add(floor);
 
 // Sample the rest pose once. Fabric boundaries move with the skinned mesh,
 // independently of which muscle group or form correction is active.
+// Per-side pose factors. Every value is derived from the current pose so
+// scrubbing, slow playback and offline replay share exactly the same shape.
+const tension=[{value:new T.Vector4()},{value:new T.Vector4()}],ribLift={value:0};
+const pullWork=['dbcurl','dbhammer','dbrow','dbrenegade','pullup'].includes(exercise);
+const pressWork=['pushup','diamond','burpee','dips','dbtricep','dbpress','dbfloorpress'].includes(exercise);
+const legWork=['squat','lunge','jumpsquat','sidelunge','wallsit','dbgoblet','dbrevlunge','burpee','jack'].includes(exercise);
+const point=b=>new T.Vector3().setFromMatrixPosition(b.matrixWorld);
+function updateShape(){
+  const b=rig.bones,down=point(b.Hips).sub(point(b.Neck)).normalize();
+  for(const [i,side] of ['Left','Right'].entries()){
+    const dir=(a,c)=>point(b[side+c]).sub(point(b[side+a])).normalize();
+    const upper=dir('Arm','ForeArm'),fore=dir('ForeArm','Hand');
+    const flex=T.MathUtils.smoothstep(1-upper.dot(fore),.04,1.73);
+    const knee=T.MathUtils.smoothstep(1-dir('UpLeg','Leg').dot(dir('Leg','Foot')),.025,1.42);
+    const raise=T.MathUtils.smoothstep(1-down.dot(upper),.04,1.32);
+    tension[i].value.set(flex*(pullWork?1:.33),(1-flex)*(pressWork?1:.14),
+      knee*(legWork?1:.22),raise);
+  }
+  if(phases?.length){
+    let air=phases[0].k==='con'?1:0;
+    for(const {a,b,k} of phases){
+      if(time<a)break;
+      const f=T.MathUtils.smoothstep(time,a,b);
+      if(k==='ecc')air=f;
+      if(k==='con')air=1-f;
+    }
+    ribLift.value=air;
+  }else{
+    ribLift.value=.5-.5*Math.cos(2*Math.PI*Math.round(duration/4)*time);
+  }
+}
 function styleAthlete(mesh){
   const g=mesh.geometry, pos=g.attributes.position;
-  const coords=new Float32Array(pos.count*3);
+  const coords=new Float32Array(pos.count*3),profile=new Float32Array(pos.count*4);
+  const sides=new Float32Array(pos.count*2);
+  const axes=['Left','Right'].map(side=>{
+    const at=n=>rig.rest.get(rig.bones[side+n]).wp;
+    const segment=(a,b)=>({a:at(a),v:at(b).clone().sub(at(a))});
+    return [segment('Arm','ForeArm'),segment('UpLeg','Leg')];
+  });
   const p=new T.Vector3(), inv=mesh.matrixWorld.clone().invert();
+  // Use an analytic outward direction shared by both sides of UV seams.
+  const bulgeAxis=new Float32Array(pos.count*3),toLocal=new T.Matrix3().setFromMatrix4(inv);
+  const radial=new T.Vector3();
   const bell=x=>Math.exp(-x*x);
   for(let i=0;i<pos.count;i++){
     p.fromBufferAttribute(pos,i).applyMatrix4(mesh.matrixWorld);
-    let core=0,leg=0;
+    let core=0,leg=0,arm=0;
     for(let j=0;j<4;j++){
       const name=mesh.skeleton.bones[g.attributes.skinIndex.array[4*i+j]].name;
       const w=g.attributes.skinWeight.array[4*i+j];
       if(/^(pelvis|spine_)/.test(name))core+=w;
       if(/^thigh_/.test(name))leg+=w;
+      if(/^upperarm_/.test(name))arm+=w;
     }
     const h=p.y;
     coords.set([Math.abs(p.x),h,core+leg],3*i);
@@ -64,6 +105,22 @@ function styleAthlete(mesh){
     const cloth=(core+leg)*T.MathUtils.smoothstep(h,.705,.74)*(1-T.MathUtils.smoothstep(h,1.02,1.055));
     p.x*=1+.024*cloth;
     p.z*=1+.043*cloth;
+    // Bell-shaped displacements in metres, tapered to zero at joint seams.
+    const side=p.x>0?0:1;
+    sides[2*i]=side;
+    sides[2*i+1]=.0035*core*bell((h-1.32)/.122)*T.MathUtils.smoothstep(p.z,.005,.085);
+    radial.set(p.x*.4,0,.1);
+    if(arm+leg>0){
+      const {a,v}=axes[side][arm>leg?0:1];
+      const u=p.clone().sub(a).dot(v)/v.lengthSq();
+      radial.copy(p).sub(a).addScaledVector(v,-u);
+      const front=T.MathUtils.smoothstep(radial.z,-.03,.03);
+      profile.set([.008*arm*front*bell((u-.54)/.24),
+        .005*arm*(1-front)*bell((u-.47)/.3),
+        .005*leg*front*bell((u-.57)/.28),
+        .004*arm*bell((u-.13)/.2)],4*i);
+    }
+    radial.normalize().applyMatrix3(toLocal).toArray(bulgeAxis,3*i);
     p.applyMatrix4(inv);
     pos.setXYZ(i,p.x,p.y,p.z);
   }
@@ -71,13 +128,28 @@ function styleAthlete(mesh){
   g.computeVertexNormals();
   g.computeBoundingSphere();
   g.setAttribute('restFit',new T.BufferAttribute(coords,3));
+  g.setAttribute('bulgeAxis',new T.BufferAttribute(bulgeAxis,3));
+  g.setAttribute('muscleShape',new T.BufferAttribute(profile,4));
+  g.setAttribute('bodySide',new T.BufferAttribute(sides,2));
   const mat=mesh.material;
   mat.roughness=.62;
   mat.onBeforeCompile=shader=>{
     shader.uniforms.shorten=contraction;
-    shader.vertexShader='uniform float shorten;\n'+shader.vertexShader;
-    shader.vertexShader='attribute vec3 restFit; varying vec3 fit;\n'+shader.vertexShader
-      .replace('#include <begin_vertex>','#include <begin_vertex>\nfit=restFit;\nfloat prime=smoothstep(.55,.95,color.r-color.g);\ntransformed+=normal*(.005*prime*shorten/max(.0001,length(mat3(modelMatrix)*normal)));');
+    Object.assign(shader.uniforms,{leftEffort:tension[0],rightEffort:tension[1],ribLift});
+    shader.vertexShader=`
+      uniform vec4 leftEffort, rightEffort;
+      uniform float ribLift;
+      attribute vec3 bulgeAxis;
+      attribute vec4 muscleShape;
+      attribute vec2 bodySide;
+      attribute vec3 restFit;
+      varying vec3 fit;
+    `+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+      fit=restFit;
+      vec4 effort=mix(leftEffort,rightEffort,bodySide.x);
+      float bulge=dot(effort,muscleShape)+bodySide.y*ribLift;
+      transformed+=bulgeAxis*bulge;
+    `);
     shader.fragmentShader='uniform float shorten; varying vec3 fit;\n'+shader.fragmentShader
       .replace('#include <color_fragment>',`#include <color_fragment>
         float muscle=smoothstep(.55,.95,diffuseColor.r-diffuseColor.g);
@@ -459,7 +531,7 @@ function frame(now){const dt=Math.min((now-last)/1000,.05);last=now;if(!document
     parent.postMessage({type:'movement3d-progress',position:time},location.origin);
     lastReport=now;
   }
-  if(rig&&lastPose!==time){rig.pose(posePhase(time));updateDumbbells(dumbbells,rig,bodyModel);lastPose=time;needsRender=true;updateHud();}if(needsRender){updateContacts();(headcam&&rig&&aimHead()),paintLesson(),renderer.render(scene,camera);needsRender=false;}}raf=requestAnimationFrame(frame);}view();raf=requestAnimationFrame(frame);
+  if(rig&&lastPose!==time){rig.pose(posePhase(time));updateDumbbells(dumbbells,rig,bodyModel);lastPose=time;needsRender=true;updateHud();}if(needsRender){if(rig)updateShape();updateContacts();(headcam&&rig&&aimHead()),paintLesson(),renderer.render(scene,camera);needsRender=false;}}raf=requestAnimationFrame(frame);}view();raf=requestAnimationFrame(frame);
 addEventListener('pagehide',()=>{disposed=true;cancelAnimationFrame(raf);resize.disconnect();scene.traverse(o=>{o.geometry?.dispose();for(const m of o.material?(Array.isArray(o.material)?o.material:[o.material]):[])m.dispose();});renderer.dispose();},{once:true});
 
 addEventListener('storage',e=>{if(e.key==='bwfit:data:v1'&&!params.has('avatar')){const a=readAvatar(params);if(JSON.stringify(a)!==sessionStorage.getItem('m3d-avatar'))location.reload();}});
