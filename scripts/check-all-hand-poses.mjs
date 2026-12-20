@@ -1,11 +1,26 @@
 import {MOTIONS,createMotion} from '../public/movement3d/motion-library.js';import fs from 'node:fs';import zlib from 'node:zlib';import assert from 'node:assert/strict';import * as T from '../public/movement3d/assets/three.module.js';import {GLTFLoader} from '../public/movement3d/assets/GLTFLoader.js';import {createNaturalRig} from '../public/movement3d/natural-rig.js';import {createBodyFullness} from '../public/movement3d/body-fullness.js';globalThis.ProgressEvent=class{};
 const root=new URL('../public/movement3d/',import.meta.url).pathname,raw=zlib.gunzipSync(Buffer.concat(Array.from({length:10},(_,i)=>fs.readFileSync(root+'assets/human-'+String(i).padStart(2,'0')+'.bin')))),g=await new GLTFLoader().parseAsync(raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.byteLength),'');const body=new T.Group();body.scale.setScalar(1.8/1.680323797);body.add(g.scene);createBodyFullness(body).setFull(true);const rig=createNaturalRig(body),report=[];
+// Limits on relative skin rotation, in degrees. Deep curls require more
+// flexion than a press. Include the previous elbow-collapse poses.
+const elbowLimit={skihop:55,dbtricep:125,bicycle:100,dbpress:110,dbbridge:100,
+ burpee:95,sidebend:100,pullup:115,dbcurl:125,dbgoblet:128};
 for(const name of Object.keys(MOTIONS)){
  rig.setExercise(name);const motion=createMotion(name);let maxBend=0,maxStep=0,previous,fistChecks=0,contactChecks=0;
  for(let i=0;i<128;i++){
   const t=i/128;rig.pose(t);const source=motion.at(t),rotations=[];
   for(const h of rig.hands){
    const type=source['arm'+(h.side==='Left'?'N':'F')].hand,wrist=h.end.getWorldPosition(new T.Vector3()),fore=wrist.clone().sub(h.lower.getWorldPosition(new T.Vector3())).normalize(),finger=rig.bones[h.side+'HandMiddle1'].getWorldPosition(new T.Vector3()).sub(wrist).normalize(),bend=Math.acos(T.MathUtils.clamp(fore.dot(finger),-1,1));maxBend=Math.max(maxBend,bend);rotations.push(h.end.getWorldQuaternion(new T.Quaternion()));
+   if(elbowLimit[name]){
+    const delta=b=>b.getWorldQuaternion(new T.Quaternion()).multiply(rig.rest.get(b).wq.clone().invert());
+    const rotation=delta(h.upper).angleTo(delta(h.lower))*180/Math.PI;
+    assert(rotation<elbowLimit[name],name+' elbow rotation '+rotation+' at '+t);
+    if(name==='dbbridge'){
+     const hip=rig.bones.Hips.getWorldPosition(new T.Vector3());
+     const elbow=h.lower.getWorldPosition(new T.Vector3());
+     assert(h.s*(elbow.x-hip.x)>.19 && wrist.y-hip.y>.15,'bridge arm crosses torso');
+     assert(elbow.y>hip.y+.025,'bridge forearm drops into abdomen');
+    }
+   }
    if(name==='dbfloorpress'){
     // Measure relative skin rotation, not just the wrist angle. Opposing
     // rolls collapse the elbow even when the arm looks straight in bone space.

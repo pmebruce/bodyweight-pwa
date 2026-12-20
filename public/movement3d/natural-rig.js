@@ -141,7 +141,7 @@ export function createNaturalRig(model){
     const frame=bones.Head.getWorldQuaternion(new T.Quaternion()).multiply(rest.get(bones.Head).wq.clone().invert());
     const right=V(1,0,0).applyQuaternion(frame),up=V(0,1,0).applyQuaternion(frame),forward=V(0,0,1).applyQuaternion(frame);
     for(const h of hands){
-      h.target.copy(world(bones.Head)).addScaledVector(right,h.s*.116).addScaledVector(up,.005).addScaledVector(forward,-.013);
+      h.target.copy(world(bones.Head)).addScaledVector(right,h.s*(exercise==='bicycle' ? .135:.116)).addScaledVector(up,exercise==='bicycle' ? .044:.005).addScaledVector(forward,-.013);
       solve(h,h.target,right.clone().multiplyScalar(h.s*.23).addScaledVector(forward,.9).addScaledVector(up,-.15),h.side+'Arm',h.side+'ForeArm',h.side+'Hand');
       const fore=world(h.end).sub(world(h.lower)).normalize(),finger=fore.clone().addScaledVector(right,-fore.dot(right)*.88).normalize(),palm=right.clone().multiplyScalar(-h.s);
       orientSegment(h.side+'ForeArm',h.side+'Hand',fore,palm);orientSegment(h.side+'Hand',h.side+'HandMiddle1',finger,palm);openHand(h.side,h.s,finger,palm);
@@ -162,20 +162,24 @@ export function createNaturalRig(model){
     if(exercise==='dbgoblet'){
       const chest=world(bones.Spine2),up=world(bones.Neck).sub(chest).normalize(),forward=V(1,0,0).cross(up).normalize();
       for(const h of hands){
-        h.target.copy(chest).addScaledVector(up,.155).addScaledVector(forward,.20).add(V(h.s*.085,0,0));
+        h.target.copy(chest).addScaledVector(up,.155).addScaledVector(forward,.225).add(V(h.s*.085,0,0));
         solve(h,h.target,V(h.s*.45,-1,.12),h.side+'Arm',h.side+'ForeArm',h.side+'Hand');
         const fore=world(h.end).sub(world(h.lower)).normalize(),palm=V(-h.s*.45,.8,.2).normalize();
         orientSegment(h.side+'ForeArm',h.side+'Hand',fore,palm);orientSegment(h.side+'Hand',h.side+'HandMiddle1',fore,palm);closeFist(h,palm,.55);
       }
       return;
     }
-    const mid=exercise==='dbbridge'?world(bones.Hips).add(V(0,.15,0)):world(hands[0].end).add(world(hands[1].end)).multiplyScalar(.5);
+    // Keep the wrists above the pelvis and route elbows around the ribs.
+    const hip=world(bones.Hips);
     for(const h of hands){
-      h.target.copy(mid).add(V(h.s*.045,0,0));solve(h,h.target,V(-h.s*.35,-1,exercise==='dbtricep'? .35:-.35),h.side+'Arm',h.side+'ForeArm',h.side+'Hand');
+      h.target.copy(hip).add(V(h.s*.095,.178,-.133));
+      solve(h,h.target,V(h.s*.54,1,-.12),h.side+'Arm',h.side+'ForeArm',h.side+'Hand');
+      const fore=world(h.end).sub(world(h.lower)).normalize();
+      const finger=V(-h.s*.48,-.075,.87).normalize(),palm=V(0,-.87,-.075).normalize();
+      orientSegment(h.side+'ForeArm',h.side+'Hand',fore,palm);
+      orientSegment(h.side+'Hand',h.side+'HandMiddle1',finger,palm);
+      closeFist(h,palm);
     }
-    const finger=hands.reduce((v,h)=>v.add(world(h.end).sub(world(h.lower)).normalize()),V());finger.x=0;finger.normalize();
-    const palm=finger.clone().cross(V(1,0,0)).normalize();
-    for(const h of hands){const fore=world(h.end).sub(world(h.lower)).normalize();orientSegment(h.side+'ForeArm',h.side+'Hand',fore,palm);orientSegment(h.side+'Hand',h.side+'HandMiddle1',finger,palm);closeFist(h,palm);}
   }
   function getSharedGrip(){
     if(!['dbgoblet','dbtricep','dbbridge'].includes(exercise))return null;
@@ -183,7 +187,7 @@ export function createNaturalRig(model){
       const contacts=hands.map(h=>{const wrist=world(h.end),finger=world(bones[h.side+'HandMiddle1']).sub(wrist).normalize();return wrist.addScaledVector(finger,.08);});
       return {center:contacts[0].clone().add(contacts[1]).multiplyScalar(.5).add(V(0,-.074,0)),contacts,axis:V(0,1,0),cup:true};
     }
-    const centers=hands.map(h=>{const wrist=world(h.end),finger=world(bones[h.side+'HandMiddle1']).sub(wrist).normalize(),palm=finger.clone().cross(V(1,0,0)).normalize();return wrist.addScaledVector(finger,.09).addScaledVector(palm,.015);});
+    const centers=hands.map(h=>{const wrist=world(h.end),finger=world(bones[h.side+'HandMiddle1']).sub(wrist).normalize(),palm=finger.clone().cross(V(1,0,0)).normalize();return wrist.addScaledVector(finger,.09).addScaledVector(palm,exercise==="dbbridge"?-.015:.015);});
     return {center:centers[0].clone().add(centers[1]).multiplyScalar(.5),contacts:centers,axis:V(1,0,0)};
   }
 
@@ -218,7 +222,7 @@ export function createNaturalRig(model){
         orientSegment(h.side+'ForeArm',h.side+'Hand',fore,V(0,0,1));orientSegment(h.side+'Hand',h.side+'HandMiddle1',fore,V(0,0,1));closeFist(h,V(0,0,1),.75);
       }else{
         const hipHand=exercise==='sideleg';
-        const palm=hipHand?V(-h.s,0,0):l.hand==='fist'?V(-h.s,0,.15).normalize():handGuides()[h.side];
+        const palm=exercise==='skihop'?V(-h.s,-.22,0):hipHand?V(-h.s,0,0):l.hand==='fist'?V(-h.s,0,.15).normalize():handGuides()[h.side];
         orientSegment(h.side+'ForeArm',h.side+'Hand',fore,palm);orientSegment(h.side+'Hand',h.side+'HandMiddle1',fore,palm);
         if(l.hand==='fist')closeFist(h,palm);else if(l.hand==='relax')relaxDigits(h,palm);
       }
@@ -282,7 +286,7 @@ export function createNaturalRig(model){
     if(!motionCache.has(exercise))motionCache.set(exercise,createMotion(exercise));
     const f=motionCache.get(exercise).at(t),up=direction(f,f.axis),headUp=direction(f,[Math.sin(f.headA*rad),Math.cos(f.headA*rad)]);
     const root=f.front?V((f.p[0]-100)*pointScale,(128-f.p[1])*pointScale,0):V(0,(128-f.p[1])*pointScale,(f.p[0]-100)*pointScale);
-    if(exercise==='pullup')root.y=1.08+(root.y-.9486)*.60;
+    if(exercise==='pullup')root.y=1.08+(root.y-.9486)*.55;
     rootAt(root,up);torso(up,headUp);
     if(exercise==='dbrow'){
       const tilt=Math.atan2(up.z,up.y);
@@ -296,7 +300,7 @@ export function createNaturalRig(model){
     }
     if(exercise==='dbtricep'){
       spinePitch(0,0);
-      for(const h of hands)collarMove(h,.19,.02);
+      for(const h of hands)collarMove(h,.415,.02);
     }
     const pelvisFrame=bones.Hips.getWorldQuaternion(new T.Quaternion()).multiply(rest.get(bones.Hips).wq.clone().invert());
     for(const [name,side] of [['N','Left'],['F','Right']])for(const [kind,a,b,c,source1,source2] of [['arm','Arm','ForeArm','Hand',20,16],['leg','UpLeg','Leg','Foot',26.5,26]]){
@@ -323,6 +327,7 @@ export function createNaturalRig(model){
     if(exercise==='uppercut')uppercut(t,up,headUp);
     if(exercise==='jumpsquat'){jumpSquatLegs(t,up);finishHands(f,t);model.updateMatrixWorld(true);return;}
     if(exercise==='dbfloorpress')floorPress(t);
+    if(exercise==='dbbridge')sharedGrip();
     // Keep the full skin above the floor, then restore planted support targets.
     raiseAboveFloor(root,up);
     for(const foot of feet){const l=f['leg'+(foot.side==='Left'?'N':'F')],height=(128-l.end[1])*pointScale;const planted=height<.13||(height<.25&&l.ea<65&&l.ea>0);if(!planted)continue;
@@ -427,8 +432,8 @@ export function createNaturalRig(model){
         upper=V(s*.145,-1,.035+.083*lift);
         fore=V(.05*s,-Math.cos(a),Math.sin(a));
       }else if(press){
-        collarMove(h,.035+.187*q,.084*(1-q));
-        const a=.69+2.27*q;
+        collarMove(h,.035+.35*q,.084*(1-q));
+        const a=.89+2.07*q;
         upper=V(s*.58*Math.sin(a),-Math.cos(a),.815*Math.sin(a));
         fore=V(-s*(.018+.121*q),1,.065-.15*q);
       }else{
@@ -458,7 +463,7 @@ export function createNaturalRig(model){
       rotateWorld(f.foot,new T.Quaternion().setFromAxisAngle(V(0,1,0),f.s*.10).multiply(f.footQ));
     }
     for(const h of hands){
-      const side=h.side, elbow=.055+.123*q*q+.62*q*faultAmt, angle=lerp(.23,2.49,q)+elbow-.51*q*faultAmt;
+      const side=h.side, elbow=.055+.123*q*q+.62*q*faultAmt, angle=lerp(.23,2.31,q)+elbow-.51*q*faultAmt;
       aim(side+'Arm',side+'ForeArm',V(h.s*.17,-Math.cos(elbow),Math.sin(elbow)));
       const fore=V(h.s*(.07-.14*q),-Math.cos(angle),Math.sin(angle)).normalize();
       // Roll the palm toward the shoulder around the forearm, keeping the wrist neutral.
@@ -494,12 +499,13 @@ export function createNaturalRig(model){
       rotateWorld(f.foot,new T.Quaternion().setFromAxisAngle(V(1,0,0),.92*back).multiply(f.footQ));
     }
     for(const h of hands){
+      if(jump>0)collarMove(h,.26*jump,0);
       const a=.13+2.78*jump;
       const target=world(h.upper).add(V(h.s*.054,-.516*Math.cos(a),.516*Math.sin(a)));
       const plant=ss(down,.03,1);
       target.lerp(V(h.s*.244,.032,.167),plant);
       solve(h,target,V(h.s*.55,-.9*Math.sin(a),-Math.cos(a)),h.side+'Arm',h.side+'ForeArm',h.side+'Hand');
-      const dir=world(h.end).sub(world(h.lower)).normalize(),palm=V(-h.s,0,0);
+      const dir=world(h.end).sub(world(h.lower)).normalize(),palm=V(-h.s,0,-.86*plant);
       orientSegment(h.side+'ForeArm',h.side+'Hand',dir,palm);
       orientSegment(h.side+'Hand',h.side+'HandMiddle1',dir,palm);
       const neutral=h.end.getWorldQuaternion(new T.Quaternion());
@@ -621,8 +627,18 @@ export function createNaturalRig(model){
       const baseFore=world(h.end).sub(world(h.lower)).normalize();
       const a=lerp(Math.atan2(s*baseArm.x,-baseArm.y),3.02,reach)+.32*lean;
       const b=lerp(Math.atan2(s*baseFore.x,-baseFore.y),3.17,reach)+.32*lean;
-      const palm=V(-s,-.3,0).lerp(V(0,0,1),T.MathUtils.smoothstep(reach,0,.52));
-      const fore=V(s*Math.sin(b),-Math.cos(b),lerp(baseFore.z,.06,reach));
+      // Rotate the original hip-hand normal with the reaching forearm before
+      // opening the palm, so the guide never runs along the forearm.
+      const swing=b-Math.atan2(s*baseFore.x,-baseFore.y);
+      const palm=V(-s,-.3,0);
+      palm.addScaledVector(baseFore,-palm.dot(baseFore)).normalize();
+      const fore=V(s*Math.sin(b),-Math.cos(b),lerp(baseFore.z,.06,reach)).normalize();
+      palm.applyAxisAngle(V(0,0,1),s*swing);
+      palm.applyQuaternion(new T.Quaternion().setFromUnitVectors(
+        baseFore.applyAxisAngle(V(0,0,1),s*swing),fore));
+      const open=V(0,0,1).addScaledVector(fore,-fore.z).normalize();
+      const roll=Math.atan2(fore.dot(palm.clone().cross(open)),palm.dot(open));
+      palm.applyAxisAngle(fore,roll*T.MathUtils.smoothstep(reach,0,.95));
       aim(h.side+'Arm',h.side+'ForeArm',V(s*Math.sin(a),-Math.cos(a),lerp(baseArm.z,.04,reach)));
       orientSegment(h.side+'ForeArm',h.side+'Hand',fore,palm);
       orientSegment(h.side+'Hand',h.side+'HandMiddle1',fore,palm);relaxDigits(h,palm,.09);
@@ -780,7 +796,38 @@ export function createNaturalRig(model){
     }
     model.updateMatrixWorld(true);
   }
-  function pose(t){const q=exercise==='squat'||exercise==='pushup'?repDepth(t):depthAt(t);
+  // Transport the palm guide back across the bend. Reorient only the
+  // upper arm about its axis, preserving the solved wrist and grip in world space.
+  const coupledArms=new Set(['skihop','dbtricep','bicycle','dbpress','dbbridge',
+    'burpee','sidebend','pullup','dbcurl','dbgoblet']);
+  function pose(t){
+    poseBody(t);
+    if(!coupledArms.has(exercise))return;
+    for(const h of hands){
+      const upper=world(h.lower).sub(world(h.upper)).normalize();
+      const fore=world(h.end).sub(world(h.lower)).normalize();
+      const q=h.lower.getWorldQuaternion(new T.Quaternion());
+      const delta=q.clone().multiply(rest.get(h.lower).wq.clone().invert());
+      if(exercise==='dbcurl'||exercise==='dbgoblet'||exercise==='sidebend'){
+        const aligned=axis(h.side+'Arm',h.side+'ForeArm').applyQuaternion(delta);
+        const swing=new T.Quaternion().setFromUnitVectors(aligned,upper);
+        rotateWorld(h.upper,swing.multiply(delta).multiply(rest.get(h.upper).wq));
+        rotateWorld(h.lower,q);
+        continue;
+      }
+      const guide=handNormals[h.side].clone().applyQuaternion(delta);
+      guide.addScaledVector(fore,-guide.dot(fore)).normalize();
+      guide.applyQuaternion(new T.Quaternion().setFromUnitVectors(fore,upper));
+      // Split overhead roll with the clavicle instead of folding the deltoid.
+      const roll=exercise==='dbpress' ? .97+.7*upper.y:
+        exercise==='dbtricep'?-.53:
+        exercise==='burpee'?1.18*T.MathUtils.smoothstep(upper.y,-.55,.96):0;
+      guide.applyAxisAngle(upper,h.s*roll);
+      orientSegment(h.side+'Arm',h.side+'ForeArm',upper,guide);
+      rotateWorld(h.lower,q);
+    }
+  }
+  function poseBody(t){const q=exercise==='squat'||exercise==='pushup'?repDepth(t):depthAt(t);
     for(const [b,r] of rest){b.position.copy(r.p);b.quaternion.copy(r.q);}model.updateMatrixWorld(true);
     if(exercise==='stepjack'){stepJack(t);return;}
     if(exercise==='superman'||exercise==='burpee'||exercise==='dbrenegade'){
