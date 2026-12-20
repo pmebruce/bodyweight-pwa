@@ -21,7 +21,7 @@ const scene=new T.Scene(),camera=new T.PerspectiveCamera(35,1,.1,40);let angle=m
 document.body.style.background='radial-gradient(ellipse at 50% 39%, #fff 0%, #eef3f4 53%, #c9d7db 110%)';
 scene.add(new T.HemisphereLight(0xfff6ec,0xc6d3df,.93));
 const key=new T.DirectionalLight(0xfff3e6,2.92);
-const raisedArms=['armcircle','jack','dbpress','dblateral','dbtricep'].includes(exercise);
+const raisedArms=['armcircle','stepjack','jack','dbpress','dblateral','dbtricep'].includes(exercise);
 if(raisedArms)key.position.set(-2.2,4.2,4.9);
 else key.position.set(-3.4,4.7,3.0);
 key.castShadow=true;
@@ -156,7 +156,7 @@ function styleAthlete(mesh){
     const x=Math.abs(p.x),frontMask=core*T.MathUtils.smoothstep(p.z,.01,.082);
     if(raisedArms){
       const cap=bell((x-.204)/.052)*T.MathUtils.smoothstep(h,1.421,1.502);
-      p.y+=.018*cap;
+      p.y+=(exercise==='stepjack'?.010:.018)*cap;
     }
     const pec=bell((x-.083)/.074)*bell((h-1.355)/.061);
     const line=bell(x/.010)*bell((h-1.27)/.19);
@@ -221,7 +221,7 @@ function styleAthlete(mesh){
   g.setAttribute('bodySide',new T.BufferAttribute(sides,2));
   const mat=mesh.material;
   mat.roughness=raisedArms?.68:.55;
-  mat.customProgramCacheKey=()=>raisedArms?'overhead':'base';
+  mat.customProgramCacheKey=()=>exercise==='stepjack'?'stepjack':raisedArms?'overhead':'base';
   mat.onBeforeCompile=shader=>{
     shader.uniforms.shorten=contraction;
     Object.assign(shader.uniforms,{armCenters,leftEffort:tension[0],rightEffort:tension[1],ribLift});
@@ -254,8 +254,15 @@ function styleAthlete(mesh){
       // Blend out the clavicle crease only as the arm rises.
       float elevation=smoothstep(-.09,.102,armCenters[1].y-armCenters[0].y);
       float outer=abs((modelMatrix*vec4(transformed,1.)).x);
-      float collar=1.-smoothstep(.0,.048,abs(outer-.178));
-      transformed+=mat3(bindMatrixInverse)*vec3(0.,.009*collar*elevation*smoothstep(1.42,1.49,fit.y),0.);
+      ${exercise==='stepjack'?`
+        // Track the torso while it shifts over the support foot.
+        outer=abs((modelMatrix*vec4(transformed,1.)).x-.5*(armCenters[0].x+armCenters[2].x));
+        float peak=mix(.184,.161,smoothstep(.10,.25,armCenters[1].y-armCenters[0].y));
+        float collar=.015*(1.-smoothstep(.0,.057,abs(outer-peak)));
+      `:`
+        float collar=.009*(1.-smoothstep(.0,.048,abs(outer-.178)));
+      `}
+      transformed+=mat3(bindMatrixInverse)*vec3(0.,collar*elevation*smoothstep(1.42,1.49,fit.y),0.);
       `:''}
       if(dot(jointLift,jointLift)>1.e-12){
         vec3 wp=(modelMatrix*vec4(transformed,1.)).xyz;
@@ -639,7 +646,7 @@ function fitBounds(){
  bounds.expandByScalar(.039);bounds.min.y=Math.min(0,bounds.min.y);if(prop.children.length)bounds.union(new T.Box3().setFromObject(prop));boundsCache.set(cacheKey,bounds.clone());
 }
 load().catch(fail);
-let last=performance.now();const duration=['squat','pushup'].includes(exercise)?5.6:['lunge','dbrevlunge'].includes(exercise)?7:exercise==='sidebend'?13:exercise==='birddog'?9:exercise==='burpee'?3.6:exercise==='jack'?2.4:exercise==='armcircle'?8.4:exercise==='punch'?2.4:exercise==='uppercut'?3.2:meta.duration;
+let last=performance.now();const duration=['squat','pushup'].includes(exercise)?5.6:['lunge','dbrevlunge'].includes(exercise)?7:exercise==='sidebend'?13:exercise==='birddog'?9:exercise==='burpee'?3.6:exercise==='stepjack'?3.2:exercise==='jack'?2.4:exercise==='armcircle'?8.4:exercise==='punch'?2.4:exercise==='uppercut'?3.2:meta.duration;
 // Breathing + tempo HUD (strength reps only): 吸氣 while lowering, 停 on the pause, 吐氣 on the effort.
 const phases=['lunge','dbrevlunge'].includes(exercise)?[0,.5].flatMap(start=>[
   {a:start+.125,b:start+.23,k:'ecc'},{a:start+.23,b:start+.27,k:'hold'},{a:start+.27,b:start+.375,k:'con'}

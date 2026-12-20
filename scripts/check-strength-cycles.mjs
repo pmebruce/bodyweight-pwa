@@ -46,3 +46,29 @@ for(const name of ['jack','squat','pushup','diamond','dbpress','dblateral','dbro
   for(const db of gear)db.removeFromParent();
   console.log('PASS',name);
 }
+
+// In the step jack, reaching overhead must not pull the head back or
+// disturb the opposite foot. The shoulders rise evenly on both steps.
+rig.setExercise('stepjack');
+rig.pose(0);
+const planted=rig.feet.map(f=>position(f.foot));
+const neckLine=position(rig.bones.Head).sub(position(rig.bones.Neck));
+const height=()=>position(rig.bones.LeftArm).y-position(rig.bones.Hips).y;
+const restHeight=height();
+let last;
+for(let i=0;i<=240;i++){
+  const t=i/240;
+  rig.pose(t);
+  const support=t<.5?0:1;
+  assert(position(rig.feet[support].foot).distanceTo(planted[support])<.002);
+  assert(position(rig.bones.Head).sub(position(rig.bones.Neck)).distanceTo(neckLine)<.001);
+  assert(Math.abs(position(rig.bones.LeftArm).y-position(rig.bones.RightArm).y)<.002);
+  if(i===60||i===180){
+    assert(height()-restHeight>.03 && height()-restHeight<.06);
+    for(const h of rig.hands)assert(position(h.end).y>position(rig.bones.Head).y+.20);
+  }
+  const joints=rig.hands.flatMap(h=>[h.upper,h.lower,h.end]).map(position);
+  if(last)joints.forEach((point,j)=>assert(point.distanceTo(last[j])<.045));
+  last=joints;
+}
+console.log('PASS stepjack');
