@@ -389,6 +389,19 @@ export function createNaturalRig(model){
     if(!motionCache.has(exercise))motionCache.set(exercise,createMotion(exercise));
     const f=motionCache.get(exercise).at(t),up=direction(f,f.axis),headUp=direction(f,[Math.sin(f.headA*rad),Math.cos(f.headA*rad)]);
     const root=f.front?V((f.p[0]-100)*pointScale,(128-f.p[1])*pointScale,0):V(0,(128-f.p[1])*pointScale,(f.p[0]-100)*pointScale);
+    // Anticipate foot lift, transferring weight to the opposite planted leg.
+    // Move the pelvis before solving reach so both ankle targets stay fixed.
+    if(['march','highknees','sidecrunch','steptouch'].includes(exercise)){
+      const phase=2*Math.PI*t;
+      if(exercise==='steptouch'){
+        root.x=-.181*Math.cos(phase+.12);
+      }else{
+        const amplitude=exercise==='sidecrunch'?.085:exercise==='march'?.071:.049;
+        const transfer=Math.sin(phase+.17);
+        root.x=-amplitude*transfer*(1.32-.32*transfer**2);
+        root.y-=.009*Math.cos(phase)**4;
+      }
+    }
     if(exercise==='pullup')root.y=1.08+(root.y-.9486)*.55;
     rootAt(root,up);torso(up,headUp);
     if(exercise==='dbrow'){

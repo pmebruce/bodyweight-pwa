@@ -21,10 +21,10 @@ export function createShapeDriver(name,meta){
   const curl=name==='crunch'||name==='situp'||name==='bicycle';
   const arms=[new T.Vector4(),new T.Vector4()],legs=[new T.Vector4(),new T.Vector4()],trunk=[new T.Vector4(),new T.Vector4()];
   const uniforms={armDrive:{value:arms},legDrive:{value:legs},trunkDrive:{value:trunk}};
-  function update(b,kg){
+  function update(b,kg,effort=0){
     const torso=point(b.Neck).sub(point(b.Hips)).normalize();
     const across=point(b.LeftUpLeg).sub(point(b.RightUpLeg)).normalize();
-    const load=meta.db ? .78+.42*Math.sqrt(T.MathUtils.clamp(kg,0,60)/60) : 1;
+    const load=(meta.db ? .78+.42*Math.sqrt(T.MathUtils.clamp(kg,0,60)/60) : 1)*(1+(meta.db?.038:.13)*effort);
     for(const [i,key] of ['Left','Right'].entries()){
       const direction=(a,c)=>point(b[key+c]).sub(point(b[key+a])).normalize();
       const arm=direction('Arm','ForeArm'),fore=direction('ForeArm','Hand');
@@ -54,7 +54,7 @@ export function createShapeDriver(name,meta){
       const crunch=curl ? smooth(fold,.25,.68) : .34+.26*bend;
       trunk[i].set(
         chest*load*(.96-1.1*flex),
-        abs*(.14+.86*crunch),
+        abs*(.14+.86*crunch+.09*effort),
         side*(.15+.70*tilt+.15*crunch),
         back*load*(hinge ? .28+.62*bend : .14+.65*row+.19*raise));
     }
@@ -69,4 +69,45 @@ export function belly(u,center,width){
   const x=(u-center)/width;
   return smooth(u,.065,.23)*(1-smooth(u,.74,.93))*
     (1.24*bell(x)-.24*bell(x*.51));
+}
+
+// Seconds advance with playback, not wall time. Rapid steps share a breath.
+export function performanceAt(t,seconds,phases,hold=false){
+  let air=0,effort=0;
+  if(phases?.length){
+    air=phases[0].k==='con'?1:0;
+    for(const {a,b,k} of phases){
+      if(t<a)break;
+      const f=smooth(t,a,b);
+      if(k==='ecc')air=f;
+      if(k==='con'){
+        air=1-f;
+        effort=4*f*(1-f);
+      }
+    }
+  }else{
+    const cycle=(seconds/(hold?4.6:3.65))%1;
+    air=cycle<.43?smooth(cycle,0,.43):1-smooth(cycle,.43,1);
+    air*=hold?1.38:.91;
+  }
+  // Asymmetric closure and recovery, with staggered intervals between blinks.
+  const clock=seconds%15.7;
+  let blink=0;
+  for(const start of [2.83,7.56,10.94,14.86]){
+    const d=clock-start;
+    if(d>=0&&d<.21)blink=smooth(d,0,.072)*(1-smooth(d,.092,.21));
+  }
+  return {air,effort,blink};
+}
+
+// Gentle acceleration through the drive, then settle before the next hold.
+// The offset and its derivative vanish at phase boundaries.
+export function effortTime(t,phases){
+  if(!phases)return t;
+  for(const {a,b,k} of phases){
+    if(k!=='con'||t<=a||t>=b)continue;
+    const u=(t-a)/(b-a);
+    return t-(b-a)*.032*16*u*u*(1-u)*(1-u);
+  }
+  return t;
 }

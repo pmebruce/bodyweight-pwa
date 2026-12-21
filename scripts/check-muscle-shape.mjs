@@ -5,7 +5,7 @@ import * as T from '../public/movement3d/assets/three.module.js';
 import {GLTFLoader} from '../public/movement3d/assets/GLTFLoader.js';
 import {createNaturalRig} from '../public/movement3d/natural-rig.js';
 import {MOTIONS} from '../public/movement3d/motion-library.js';
-import {createShapeDriver,belly} from "../public/movement3d/muscle-shape.js";
+import {createShapeDriver,belly,performanceAt,effortTime} from "../public/movement3d/muscle-shape.js";
 
 const parts=Array.from({length:10},(_,i)=>
   readFileSync(new URL('../public/movement3d/assets/human-0'+i+'.bin',import.meta.url)));
@@ -24,8 +24,9 @@ for(const [name,meta] of Object.entries(MOTIONS)){
   rig.setExercise(name);
   const driver=createShapeDriver(name,meta);
   function sample(t,kg){
-    rig.pose(t);
-    driver.update(rig.bones,kg);
+    const state=performanceAt(t,t*meta.duration,meta.phases);
+    rig.pose(meta.db?t:effortTime(t,meta.phases));
+    driver.update(rig.bones,kg,state.effort);
     return Object.values(driver.uniforms).flatMap(u=>u.value.flatMap(v=>v.toArray()));
   }
   rig.setHighlight(true);
@@ -57,3 +58,21 @@ for(const [name,meta] of Object.entries(MOTIONS)){
   if(name==='dbrow')assert(peak[19]>start[19]+.3);
 }
 console.log('PASS muscle shape',Object.keys(MOTIONS).length,'movements',frames,'frames');
+
+for(const {phases} of Object.values(MOTIONS)){
+  for(const {a,b} of phases||[]){
+    assert.equal(effortTime(a,phases),a);
+    assert.equal(effortTime(b,phases),b);
+  }
+  let prior=-1;
+  for(let i=0;i<=512;i++){
+    const t=i/512,p=effortTime(t,phases);
+    assert(p>prior);
+    prior=p;
+    const {air,blink,effort}=performanceAt(t,t*16,phases);
+    for(const v of [air,blink,effort])assert(v>=0&&v<=1);
+  }
+}
+assert(performanceAt(0,1.4,null).air>.8);
+assert.equal(performanceAt(.5,2.91,null).blink,1);
+assert.equal(performanceAt(.5,3.06,null).blink,0);

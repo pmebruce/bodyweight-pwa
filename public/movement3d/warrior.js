@@ -304,7 +304,7 @@ export async function loadPortrait() {
   return texture;
 }
 
-export function addWarrior(body, mesh, skin, texture) {
+export function addWarrior(body, mesh, skin, texture, blink={value:0}) {
   const head = mesh.skeleton.bones.find((b) => b.name === "head");
   const geo = mesh.geometry,
     pos = geo.attributes.position,
@@ -384,6 +384,24 @@ export function addWarrior(body, mesh, skin, texture) {
       sphere,
       new T.MeshStandardMaterial({ map: texture, roughness: 0.45 }),
     );
+    // Sweep lids across the curved globe in eye-local coordinates. Keep the
+    // iris fixed and leave the face, closed lips and brows untouched.
+    eye.material.onBeforeCompile = shader => {
+      shader.uniforms.closure=blink;
+      shader.uniforms.lidColor={value:new T.Color(skin)};
+      shader.vertexShader='varying vec3 globe;\n'+shader.vertexShader.replace(
+        '#include <begin_vertex>', '#include <begin_vertex>\n globe=position/.0154;');
+      shader.fragmentShader='varying vec3 globe; uniform float closure; uniform vec3 lidColor;\n'+
+        shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+          float seam=-.13+.17*globe.x*globe.x;
+          float d=globe.y-seam;
+          float gap=(1.-closure)*(.87-.35*globe.x*globe.x);
+          float edge=max(d-gap,-d-.57*gap);
+          float cover=smoothstep(-.045,.01,edge)*smoothstep(.0,.2,closure);
+          float crease=1.-smoothstep(.0,.095,abs(edge));
+          diffuseColor.rgb=mix(diffuseColor.rgb,lidColor*(.78-.58*crease),cover);
+        `);
+    };
     eye.position.set(side * 0.032, 1.684, 0.1352);
     eyes.add(eye);
   }
