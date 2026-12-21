@@ -1,6 +1,6 @@
 import * as T from './assets/three.module.js';
 import {GLTFLoader} from './assets/GLTFLoader.js';
-import {createNaturalRig} from './natural-rig.js';
+import {createNaturalRig,loadedPhase} from './natural-rig.js';
 import {createBodyFullness} from './body-fullness.js';
 import {softenFace} from './soften-face.js';
 import {MOTIONS} from './motion-library.js';
@@ -66,7 +66,8 @@ function updateShape(){
     const flex=T.MathUtils.smoothstep(1-upper.dot(fore),.04,1.73);
     const knee=T.MathUtils.smoothstep(1-dir('UpLeg','Leg').dot(dir('Leg','Foot')),.025,1.42);
     const raise=T.MathUtils.smoothstep(1-down.dot(upper),.04,1.32);
-    tension[i].value.set(flex*(pullWork?1:.33),(1-flex)*(pressWork?1:.14),
+    const effort=meta.db ? .88+.30*Math.sqrt(kg/60) : 1;
+    tension[i].value.set(flex*(pullWork?effort:.33),(1-flex)*(pressWork?effort:.14),
       knee*(legWork?1:.22),raise);
   }
   if(phases?.length){
@@ -79,7 +80,12 @@ function updateShape(){
     }
     ribLift.value=air;
   }else{
-    ribLift.value=.5-.5*Math.cos(2*Math.PI*Math.round(duration/4)*time);
+    // Isometric holds breathe on a continuous cycle. Pausing the
+    // player freezes it together with the skeleton.
+    const hold=['plank','sideplank','wallsit'].includes(exercise);
+    const cycle=(hold?1:Math.round(duration/4))*time;
+    const wave=.5-.5*Math.cos(2*Math.PI*cycle);
+    ribLift.value=hold?1.48*wave*(.84+.16*wave):wave;
   }
 }
 // This mesh has duplicate vertices at UV and material seams. Combine the
@@ -637,6 +643,7 @@ async function load(){const parts=Array.from({length:10},(_,i)=>`assets/human-${
 // Eight circles per playback cycle. Ease into each reversal over 0.2 s.
 // The bounds sampler still evaluates one complete geometric revolution.
 function posePhase(t){
+  if(meta.db)return loadedPhase(exercise,t,kg);
   if(exercise!=='armcircle')return t;
   const seconds=8.4*Math.min(t,1-t);
   const ramp=.2;
