@@ -1,4 +1,4 @@
-import {createShapeDriver,belly} from './muscle-shape.js';
+import {createShapeDriver,belly,performanceAt,effortTime} from './muscle-shape.js';
 import * as T from './assets/three.module.js';
 import {GLTFLoader} from './assets/GLTFLoader.js';
 import {createNaturalRig,loadedPhase} from './natural-rig.js';
@@ -8,7 +8,8 @@ import {MOTIONS} from './motion-library.js';
 import {createProps} from './scene-props.js';
 import {attachDumbbells,setDumbbellKg,updateDumbbells} from './dumbbells.js';
 import {addWarrior,loadPortrait} from './warrior.js';
-let portraitTexture;
+let portraitTexture,loops=0;
+const blink={value:0};
 import {SKINS,readAvatar,applyBody,slimArms,addHair,applySkin} from './appearance.js';
 import {normalizeKg} from './weight-range.js';
 import {cameraPresets,cameraDistance} from './camera-presets.js';
@@ -55,28 +56,16 @@ const shapeDriver=createShapeDriver(exercise,meta),ribLift={value:0};
 const armCenters={value:Array.from({length:4},()=>new T.Vector3())};
 function updateShape(){
   const b=rig.bones;
-  shapeDriver.update(b,kg);
+  const hold=['plank','sideplank','wallsit'].includes(exercise);
+  const state=performanceAt(time,(loops+time)*duration,phases,hold);
+  shapeDriver.update(b,kg,state.effort);
+  blink.value=state.blink;
+  ribLift.value=state.air;
   for(const [i,side] of ['Left','Right'].entries()){
     armCenters.value[2*i].setFromMatrixPosition(b[side+'Arm'].matrixWorld);
     armCenters.value[2*i+1].setFromMatrixPosition(b[side+'ForeArm'].matrixWorld);
   }
-  if(phases?.length){
-    let air=phases[0].k==='con'?1:0;
-    for(const {a,b,k} of phases){
-      if(time<a)break;
-      const f=T.MathUtils.smoothstep(time,a,b);
-      if(k==='ecc')air=f;
-      if(k==='con')air=1-f;
-    }
-    ribLift.value=air;
-  }else{
-    // Isometric holds breathe on a continuous cycle. Pausing the
-    // player freezes it together with the skeleton.
-    const hold=['plank','sideplank','wallsit'].includes(exercise);
-    const cycle=(hold?1:Math.round(duration/4))*time;
-    const wave=.5-.5*Math.cos(2*Math.PI*cycle);
-    ribLift.value=hold?1.48*wave*(.84+.16*wave):wave;
-  }
+
 }
 // This mesh has duplicate vertices at UV and material seams. Combine the
 // normals only at coincident positions. Keep hard edges around eyes and lips.
@@ -190,7 +179,10 @@ function styleAthlete(mesh){
       lift.addScaledVector(joint.normalize(),.012*elbow*(1-.8*Math.max(0,joint.z)));
       lift.applyMatrix3(toLocal).toArray(correction,3*i);
     }
-    sides[2*i+1]=.0035*core*bell((h-1.32)/.122)*T.MathUtils.smoothstep(p.z,.005,.085);
+    const frontAir=T.MathUtils.smoothstep(p.z,.005,.085);
+    const ribs=bell((h-1.32)/.122),diaphragm=bell((h-1.17)/.10);
+    sides[2*i+1]=core*(frontAir*(.004*ribs+.0024*diaphragm)
+      +.0017*ribs*bell((x-.139)/.051)*T.MathUtils.smoothstep(p.z,-.06,.02));
     // Keep chest and back displacements on opposite sides of the torso.
     const back=core*(1-T.MathUtils.smoothstep(p.z,-.095,-.025));
     const waist=bell((h-1.155)/.108);
@@ -641,6 +633,7 @@ addEventListener('message',e=>{
   if(e.source!==parent||e.origin!==location.origin)return;
   if(e.data?.type==='movement3d-seek' && Number.isFinite(e.data.position)){
     playing=false;
+    loops=0;
     time=T.MathUtils.clamp(e.data.position,0,1);
     prevTime=time;
     lastPose=NaN;
@@ -657,7 +650,7 @@ async function load(){const parts=Array.from({length:10},(_,i)=>`assets/human-${
  if(avatar.warrior)portraitTexture=await loadPortrait().catch(error=>{console.warn('Falling back to classic coach',error);return null;});
  if(disposed){portraitTexture?.dispose();return;}
  const body=new T.Group();body.scale.setScalar(1.8/1.680323797);body.add(gltf.scene);scene.add(body);bodyModel=body;softenFace(body);createBodyFullness(body).setFull(true);applyBody(body,avatar.body);slimArms(body,avatar.body);if(!portraitTexture)addHair(body,avatar.hair,avatar.skin);rig=createNaturalRig(body);applySkin(rig.meshes,avatar.skin);rig.meshes.forEach(styleAthlete);
- if(portraitTexture)addWarrior(body,rig.meshes[0],SKINS[avatar.skin],portraitTexture);
+ if(portraitTexture)addWarrior(body,rig.meshes[0],SKINS[avatar.skin],portraitTexture,blink);
  rig.meshes.forEach(softenOverlay);addContacts(rig.bones);dumbbells=attachDumbbells(rig,body,meta.db,exercise,kg);rig.setExercise(exercise);rig.setHighlight(highlighted);
  fitBounds();if(faultOn)applyFaultState();rig.pose(posePhase(time));updateDumbbells(dumbbells,rig,bodyModel);lastPose=time;updateHud();view();$("loading").hidden=true;post('movement3d-ready');}
 
@@ -665,7 +658,7 @@ async function load(){const parts=Array.from({length:10},(_,i)=>`assets/human-${
 // The bounds sampler still evaluates one complete geometric revolution.
 function posePhase(t){
   if(meta.db)return loadedPhase(exercise,t,kg);
-  if(exercise!=='armcircle')return t;
+  if(exercise!=='armcircle')return effortTime(t,phases);
   const seconds=8.4*Math.min(t,1-t);
   const ramp=.2;
   const turns=seconds<ramp ? seconds**2/(2*ramp)
@@ -712,7 +705,7 @@ function applyFaultState(){
   cue.hidden=false;cue.className=bad?'bad':'good';cue.textContent=bad?`✗ 錯誤：${fault.bad}`:`✓ 正確：${fault.good}`;
   rig?.setFault(bad?1:0,bad?fault.bones:null);rig?.setHighlight(faultOn?false:highlighted);document.querySelector('.legend').hidden=faultOn;$('muscle').disabled=faultOn;lastPose=NaN;fitBounds();view();needsRender=true;
 }
-function frame(now){const dt=Math.min((now-last)/1000,.05);last=now;if(!document.hidden){if(playing&&rig){time=(time+dt*speed/duration)%1;if(faultOn&&!teaching&&time<prevTime){faultLoop++;applyFaultState();}prevTime=time;}if(reportProgress && playing && rig && now-lastReport>=50){
+function frame(now){const dt=Math.min((now-last)/1000,.05);last=now;if(!document.hidden){if(playing&&rig){time+=dt*speed/duration;if(time>=1){loops++;time%=1;}if(faultOn&&!teaching&&time<prevTime){faultLoop++;applyFaultState();}prevTime=time;}if(reportProgress && playing && rig && now-lastReport>=50){
     parent.postMessage({type:'movement3d-progress',position:time},location.origin);
     lastReport=now;
   }
