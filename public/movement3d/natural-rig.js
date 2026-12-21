@@ -240,12 +240,15 @@ export function createNaturalRig(model){
     for(const h of hands){
       const l=f['arm'+(h.side==='Left'?'N':'F')],fore=world(h.end).sub(world(h.lower)).normalize();resetDigits(h);
       const contact=l.hand==='flat'?T.MathUtils.smoothstep(.36-world(h.end).y,0,.20):0;
-      if(contact>0||exercise==='dips'){
+      if(exercise==='dips'){
+        orientSegment(h.side+'ForeArm',h.side+'Hand',fore,V(0,0,-1));
+        floorHand(h);
+      }else if(contact>0){
         const palm=handGuides()[h.side];orientSegment(h.side+'ForeArm',h.side+'Hand',fore,palm);orientSegment(h.side+'Hand',h.side+'HandMiddle1',fore,palm);
         const neutral=h.end.getWorldQuaternion(new T.Quaternion());orientSegment(h.side+'Hand',h.side+'HandMiddle1',V(0,0,1),V(0,-1,0));
-        const flat=h.end.getWorldQuaternion(new T.Quaternion());rotateWorld(h.end,neutral.slerp(flat,exercise==='dips'?1:contact));
+        const flat=h.end.getWorldQuaternion(new T.Quaternion());rotateWorld(h.end,neutral.slerp(flat,contact));
       }else if(exercise==='pullup'){
-        orientSegment(h.side+'ForeArm',h.side+'Hand',fore,V(0,0,1));orientSegment(h.side+'Hand',h.side+'HandMiddle1',fore,V(0,0,1));closeFist(h,V(0,0,1),.75);
+        orientSegment(h.side+'ForeArm',h.side+'Hand',fore,V(0,0,1));orientSegment(h.side+'Hand',h.side+'HandMiddle1',V(0,1,0),V(0,0,1));closeFist(h,V(0,0,1));
       }else{
         const hipHand=exercise==='sideleg';
         const palm=exercise==='skihop'?V(-h.s,-.22,0):hipHand?V(-h.s,0,0):l.hand==='fist'?V(-h.s,0,.15).normalize():handGuides()[h.side];
@@ -257,6 +260,13 @@ export function createNaturalRig(model){
   function standingArms(raise){for(const f of feet){aim(f.side+'Arm',f.side+'ForeArm',V(f.s*.12,-Math.cos(raise),Math.sin(raise)));aim(f.side+'ForeArm',f.side+'Hand',V(-f.s*.08,-Math.cos(raise+.32),Math.sin(raise+.32)));}}
   const floorSamples=[],sampleDirections=[];for(const x of [-1,0,1])for(const y of [-1,0,1])for(const z of [-1,0,1])if(x||y||z)sampleDirections.push([x,y,z]);
   model.traverse(m=>{if(!m.isSkinnedMesh)return;const buckets=new Map(),pos=m.geometry.attributes.position,weights=m.geometry.attributes.skinWeight,indices=m.geometry.attributes.skinIndex;for(let i=0;i<pos.count;i++){let joint=indices.array[i*4],highest=weights.array[i*4];for(let k=1;k<4;k++)if(weights.array[i*4+k]>highest){highest=weights.array[i*4+k];joint=indices.array[i*4+k];}const p=V().fromBufferAttribute(pos,i);let bucket=buckets.get(joint);if(!bucket){bucket=Array(26).fill(null);buckets.set(joint,bucket);}for(let k=0;k<26;k++){const d=sampleDirections[k],score=p.x*d[0]+p.y*d[1]+p.z*d[2];if(!bucket[k]||score>bucket[k].score)bucket[k]={i,score};}}floorSamples.push({mesh:m,indices:[...new Set([...buckets.values()].flat().filter(Boolean).map(x=>x.i))]});});
+  // The contact patch moves across the pelvis as the legs alternate.
+  const seatSamples=floorSamples.map(({mesh})=>{
+    const {skinIndex}=mesh.geometry.attributes,indices=[];
+    for(let i=0;i<skinIndex.count;i++)
+      if(mesh.skeleton.bones[skinIndex.getX(i)]===bones.Hips)indices.push(i);
+    return {mesh,indices};
+  });
   function raiseAboveFloor(root,up){let min=Infinity;for(const {mesh,indices} of floorSamples)for(const i of indices)min=Math.min(min,mesh.getVertexPosition(i,V()).applyMatrix4(mesh.matrixWorld).y);if(min<.001){root.y+=.001-min;rootAt(root,up);}return root;}
   const pointScale=.017,rad=Math.PI/180;
   function direction(f,xy,z=0){return f.front?V(xy[0],-xy[1],z):V(0,-xy[1],xy[0]);}
@@ -264,6 +274,69 @@ export function createNaturalRig(model){
   function toePivot(angle){
     return V(0,.191*Math.sin(angle)+.074*(Math.cos(angle)-1),
       .191*(1-Math.cos(angle))+.074*Math.sin(angle));
+  }
+  // Signed ankle height from the sole envelope, sampled once in bind pose.
+  // Use the same toe pivot for heel lifts, and a positive clearance in swing.
+  const soles=feet.map(f=>{
+    const ankle=rest.get(f.foot).wp,outline=[];
+    for(const {mesh,indices} of floorSamples)for(const i of indices){
+      const p=mesh.getVertexPosition(i,V()).applyMatrix4(mesh.matrixWorld).sub(ankle);
+      if(Math.abs(p.x)<.095&&p.y<.005&&p.z>-.10&&p.z<.24)outline.push(p);
+    }
+    return outline;
+  });
+  function soleHeight(f,pitch){
+    const sin=Math.sin(pitch),cos=Math.cos(pitch);
+    let y=0;
+    for(const p of soles[feet.indexOf(f)])y=Math.max(y,p.z*sin-p.y*cos);
+    return y+.001;
+  }
+  const contactSteps=new Set(['march','highknees','steptouch','sidecrunch','dbcalf']);
+  function stepTargets(t,root,up){
+    const smooth=T.MathUtils.smoothstep;
+    const calf=exercise==='dbcalf',tap=exercise==='steptouch',side=exercise==='sidecrunch';
+    const fast=exercise==='highknees';
+    const rise=calf?liftAt(t):0;
+    if(calf)root.set(0,.944,-.034);
+    let limit=Infinity;
+    for(const f of feet){
+      const swing=(t+(f.s<0?.5:0))%1;
+      const lift=swing<.5?smooth(Math.min(swing,.5-swing),.01,.25):0;
+      let x=.122,z=-.048,pitch=0,clearance=0;
+      if(calf){
+        pitch=.56*rise;
+        const roll=toePivot(pitch);
+        root.y=.944+soleHeight(f,pitch)-.074;
+        root.z=-.034+roll.z;
+        z+=roll.z;
+      }else if(tap){
+        const u=Math.min(swing,1-swing);
+        const stride=smooth(u,.022,.236);
+        x=lerp(-.041,.263,stride);
+        pitch=.64*(1-stride);
+        clearance=.071*Math.sin(Math.PI*stride);
+        z+=toePivot(pitch).z;
+      }else if(side){
+        x=.137+.313*lift;z+=.142*lift;
+        pitch=.52*lift;clearance=.327*lift;
+      }else{
+        pitch=fast?.42-.65*lift:.14*lift;
+        z+=(fast?.345:.236)*lift*lift;
+        clearance=(fast?.49:.211)*lift;
+      }
+      f.target.set(f.s*x,soleHeight(f,pitch)+clearance,z);
+      f.contactPitch=pitch;
+      const delta=f.target.clone().sub(world(f.upper));
+      const reach=Math.sqrt(Math.max(0,(f.L1+f.L2-.006)**2-delta.x**2-delta.z**2));
+      limit=Math.min(limit,f.target.y+reach-(world(f.upper).y-world(bones.Hips).y));
+    }
+    root.y=Math.min(root.y,limit);
+    rootAt(root,up);
+    for(const f of feet){
+      const pole=V(f.s*(side?.62:.115),0,1);
+      solve(f,f.target,pole,f.side+'UpLeg',f.side+'Leg',f.side+'Foot');
+      rotateWorld(f.foot,new T.Quaternion().setFromAxisAngle(V(1,0,0),f.contactPitch).multiply(f.footQ));
+    }
   }
   function jumpSquatLegs(t,up){
     const smooth=T.MathUtils.smoothstep,start=.55,end=.79;
@@ -334,6 +407,7 @@ export function createNaturalRig(model){
     }
     const pelvisFrame=bones.Hips.getWorldQuaternion(new T.Quaternion()).multiply(rest.get(bones.Hips).wq.clone().invert());
     for(const [name,side] of [['N','Left'],['F','Right']])for(const [kind,a,b,c,source1,source2] of [['arm','Arm','ForeArm','Hand',20,16],['leg','UpLeg','Leg','Foot',26.5,26]]){
+      if(kind==='leg'&&contactSteps.has(exercise))continue;
       if(exercise==='dbfloorpress'&&kind==='arm')continue;
       const l=f[kind+name],u=[l.mid[0]-l.root[0],l.mid[1]-l.root[1]],v=[l.end[0]-l.mid[0],l.end[1]-l.mid[1]];
       let zm=l.zm,ze=l.ze-l.zm;
@@ -351,8 +425,13 @@ export function createNaturalRig(model){
         const finger=direction(f,[Math.sin(l.ea*rad)*l.fc,Math.cos(l.ea*rad)],f.front? .15:0);aim(side+'Hand',side+'HandMiddle1',finger);
       }
     }
+    if(contactSteps.has(exercise)){
+      stepTargets(t,root,up);
+      if(exercise==='steptouch')stepTouchClap(t,up);
+      finishHands(f,t);
+      return;
+    }
     if(exercise==='crunch'||exercise==='situp')crossedChestArms(up);
-    if(exercise==='steptouch')stepTouchClap(t,up);
     if(exercise==='punch')straightPunch(t,up,headUp);
     if(exercise==='uppercut')uppercut(t,up,headUp);
     if(exercise==='jumpsquat'){jumpSquatLegs(t,up);finishHands(f,t);model.updateMatrixWorld(true);return;}
@@ -371,10 +450,26 @@ export function createNaturalRig(model){
     }
     for(const h of hands){const l=f['arm'+(h.side==='Left'?'N':'F')],height=(128-l.end[1])*pointScale;if(height>.065||MOTIONS[exercise].prop)continue;h.target.copy(f.front?V((l.end[0]-100)*pointScale,.078,l.ze*pointScale):V(h.s*.24,.078,(l.end[0]-100)*pointScale));solve(h,h.target,V(h.s*.45,0,-1),h.side+'Arm',h.side+'ForeArm',h.side+'Hand');orientSegment(h.side+'Hand',h.side+'HandMiddle1',V(0,0,1),V(0,-1,0));}
     if(exercise==='pullup'||exercise==='dips'){
-      for(const h of hands){const l=f['arm'+(h.side==='Left'?'N':'F')];h.target.copy(f.front?V((l.end[0]-100)*pointScale,(128-l.end[1])*pointScale,0):V(h.s*.21,(128-l.end[1])*pointScale+.025,(l.end[0]-100)*pointScale));if(exercise==='pullup'){h.target.y-=.065;h.target.z=-.025;}else{h.target.z=-.49;}solve(h,h.target,exercise==='pullup'?V(h.s,0,-.3):V(h.s*.2,0,-1),h.side+'Arm',h.side+'ForeArm',h.side+'Hand');}
+      for(const h of hands){const l=f['arm'+(h.side==='Left'?'N':'F')];h.target.copy(f.front?V((l.end[0]-100)*pointScale,(128-l.end[1])*pointScale,0):V(h.s*.21,(128-l.end[1])*pointScale+.025,(l.end[0]-100)*pointScale));if(exercise==='pullup'){h.target.set(h.s*.29,1.989,-.02);}else{h.target.set(h.s*.215,.602,-.495);}solve(h,h.target,exercise==='pullup'?V(h.s,0,-.3):V(h.s*.2,0,-1),h.side+'Arm',h.side+'ForeArm',h.side+'Hand');}
     }
-    if(exercise==='dbfloorpress')floorPress(t);else finishHands(f,t);
-    model.updateMatrixWorld(true);raiseAboveFloor(root,up);
+    if(exercise==='dbfloorpress')floorPress(t);
+    else if(exercise==='bridge'){
+      for(const h of hands){
+        h.target.set(h.s*.247,.027,-.068);
+        solve(h,h.target,V(h.s,-.07,0),h.side+'Arm',h.side+'ForeArm',h.side+'Hand');
+        const dir=world(h.end).sub(world(h.lower));
+        orientSegment(h.side+'ForeArm',h.side+'Hand',dir,V(0,-1,0));
+        floorHand(h);
+      }
+    }else finishHands(f,t);
+    model.updateMatrixWorld(true);
+    if(exercise==='bicycle'){
+      let floorY=Infinity;
+      for(const {mesh,indices} of seatSamples)for(const i of indices)
+        floorY=Math.min(floorY,mesh.getVertexPosition(i,V()).applyMatrix4(mesh.matrixWorld).y);
+      if(Number.isFinite(floorY))root.y+=.001-floorY;
+      rootAt(root,up);
+    }else raiseAboveFloor(root,up);
     model.updateMatrixWorld(true);
   }
   // Whole-body strength poses replace projected 2D keyframes for these references.
@@ -717,7 +812,7 @@ export function createNaturalRig(model){
       const reach=f.s===side?0:k;
       const a=reach*1.56;
       aim(f.side+'UpLeg',f.side+'Leg',V(0,-Math.cos(a),-Math.sin(a)));
-      const b=.032+.37*(1-reach);
+      const b=.032+.37*(1-reach)+.136*Math.sin(Math.PI*reach);
       aim(f.side+'Leg',f.side+'Foot',V(0,Math.sin(b),-Math.cos(b)));
       rotateWorld(f.foot,new T.Quaternion().setFromAxisAngle(V(1,0,0),1.07+.22*reach).multiply(f.footQ));
     }
