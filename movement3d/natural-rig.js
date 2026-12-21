@@ -4,6 +4,32 @@ const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 const lerp=(a,b,t)=>a+(b-a)*t;
 // Controlled lowering (~45% of the rep), a short pause at the bottom, a quicker drive up and a settle at the top.
 export function depthAt(t){const smooth=x=>x*x*x*(x*(x*6-15)+10);if(t<.08)return 0;if(t<.56)return smooth((t-.08)/.48);if(t<.64)return 1;if(t<.93)return 1-smooth((t-.64)/.29);return 0;}
+// Map time inside each effort only. Keep holds, left/right changes and the
+// workout clock fixed. The quartic offset has zero slope at both endpoints.
+export function loadedPhase(name,t,kg){
+  const motion=MOTIONS[name];
+  if(!motion.db || !(kg>0))return t;
+  const load=Math.sqrt(Math.min(kg,60)/60);
+  const warp=(v,a,b,gain)=>{
+    if(v<=a||v>=b)return v;
+    const u=(v-a)/(b-a);
+    return v-(b-a)*gain*load*16*u*u*(1-u)*(1-u);
+  };
+  if(name==='dbfarmer'){
+    const step=Math.floor(t*12)/12;
+    return warp(t,step,step+1/12,.032);
+  }
+  if(['dbhammer','dbrenegade','dbrevlunge'].includes(name)){
+    const start=t<.5?0:.5,u=t-start;
+    const [a,b,c,d]=name==='dbhammer'?[.01,.20,.235,.495]:
+      name==='dbrevlunge'?[.125,.23,.27,.375]:[0,.25,.25,.5];
+    const reverse=name==='dbrevlunge';
+    return start+warp(warp(u,a,b,reverse ? .043 : .112),c,d,reverse ? .112 : .043);
+  }
+  const phase=motion.phases?.find(p=>t>p.a && t<p.b);
+  if(!phase || phase.k==='hold')return t;
+  return warp(t,phase.a,phase.b,phase.k==='con' ? .112 : .043);
+}
 export function createNaturalRig(model){
   model.updateMatrixWorld(true);
   const aliases={pelvis:'Hips',spine_01:'Spine',spine_02:'Spine1',spine_03:'Spine2',neck_01:'Neck',head:'Head'};
@@ -224,7 +250,7 @@ export function createNaturalRig(model){
         const hipHand=exercise==='sideleg';
         const palm=exercise==='skihop'?V(-h.s,-.22,0):hipHand?V(-h.s,0,0):l.hand==='fist'?V(-h.s,0,.15).normalize():handGuides()[h.side];
         orientSegment(h.side+'ForeArm',h.side+'Hand',fore,palm);orientSegment(h.side+'Hand',h.side+'HandMiddle1',fore,palm);
-        if(l.hand==='fist')closeFist(h,palm);else if(l.hand==='relax')relaxDigits(h,palm);
+        if(l.hand==='fist')closeFist(h,palm);else if(l.hand==='relax')relaxDigits(h,palm);else if(l.hand==='open')relaxDigits(h,palm,.115-.045*fore.y);
       }
     }
   }
@@ -255,6 +281,10 @@ export function createNaturalRig(model){
     const depth=smooth(t,.035,.38)*(1-smooth(t,.38,start));
     const cushion=smooth(t,end,.885)*(1-smooth(t,.885,1));
     rootAt(V(0,y,-.035-.17*depth-.082*cushion),up);
+    // Let the trunk absorb the landing with the knees, then recover.
+    const recovery=smooth(t,end,.904)*(1-smooth(t,.904,1));
+    const trunk=up.clone().applyAxisAngle(V(1,0,0),.087*cushion);
+    torso(trunk,up.clone().applyAxisAngle(V(1,0,0),.042*recovery));
     const pitch=.44*(smooth(t,.47,start)-smooth(t,end,.85))+.18*air;
     for(const f of feet){
       const pos=V(f.s*.165,.074+height*air,-.048).add(toePivot(pitch));
@@ -486,9 +516,9 @@ export function createNaturalRig(model){
     const ss=T.MathUtils.smoothstep,down=ss(t,.01,.225)-ss(t,.655,.814);
     const back=ss(t,.225,.395)-ss(t,.465,.655);
     const air=ss(t,.79,.863)-ss(t,.863,.945);
-    const land=ss(t,.90,.95)-ss(t,.95,1);
-    const jump=ss(t,.689,.85)-ss(t,.85,1);
-    const pass=Math.sin(Math.PI*back),hip=.94-.577*down+.043*back+.108*pass+.14*air-.056*land;
+    const land=ss(t,.929,.964)-ss(t,.964,1);
+    const jump=ss(t,.668,.85)-ss(t,.85,1);
+    const pass=Math.sin(Math.PI*back),hip=.94-.577*down+.043*back+.108*pass+.14*air-.073*land;
     const angle=1.23*down+.109*back+.215*pass+.09*land;
     const up=V(0,Math.cos(angle),Math.sin(angle));
     rootAt(V(0,hip,-.265*down-.074*back),up);torso(up);
@@ -499,11 +529,27 @@ export function createNaturalRig(model){
       rotateWorld(f.foot,new T.Quaternion().setFromAxisAngle(V(1,0,0),.92*back).multiply(f.footQ));
     }
     for(const h of hands){
-      if(jump>0)collarMove(h,.26*jump,0);
+      // Raise from the pitched chest frame. An absolute world rotation
+      // would snap the clavicle upright as the hands leave the floor.
+      const collar=bones[h.side+'Shoulder'];
+      const lift=new T.Quaternion().setFromAxisAngle(V(0,0,1),h.s*.26*jump);
+      rotateWorld(collar,lift.multiply(collar.getWorldQuaternion(new T.Quaternion())));
       const a=.13+2.78*jump;
       const target=world(h.upper).add(V(h.s*.054,-.516*Math.cos(a),.516*Math.sin(a)));
       const plant=ss(down,.03,1);
-      target.lerp(V(h.s*.244,.032,.167),plant);
+      const contact=V(h.s*.244,.032,.167);
+      if(t>.655 && t<.814){
+        // Release by swinging from the planted direction. Interpolating
+        // distant world targets pushed the elbow through full extension.
+        const shoulder=world(h.upper),offset=contact.sub(shoulder);
+        const release=ss(t,.655,.746);
+        const start=Math.atan2(offset.z,-offset.y);
+        const angle=lerp(start,a,release);
+        const maxReach=Math.min(.516,h.L1+h.L2-.013);
+        const radius=lerp(Math.min(maxReach,Math.hypot(offset.y,offset.z)),maxReach,release);
+        target.copy(shoulder).add(V(lerp(offset.x,h.s*.054,release),
+          -radius*Math.cos(angle),radius*Math.sin(angle)));
+      }else target.lerp(contact,plant);
       solve(h,target,V(h.s*.55,-.9*Math.sin(a),-Math.cos(a)),h.side+'Arm',h.side+'ForeArm',h.side+'Hand');
       const dir=world(h.end).sub(world(h.lower)).normalize(),palm=V(-h.s,0,-.86*plant);
       orientSegment(h.side+'ForeArm',h.side+'Hand',dir,palm);
@@ -754,7 +800,8 @@ export function createNaturalRig(model){
     for(const [i,chain] of fingerBones.entries()){
       for(let j=0;j<2;j++){
         const bone=chain[j],dir=world(chain[j+1]).sub(world(bone)).normalize();
-        const target=fore.clone().addScaledVector(palm,.023+.047*j+.013*i).addScaledVector(across,(1.5-i)*.032).normalize();
+        const curl=exercise==='armcircle' ? .018+.009*i : 0;
+        const target=fore.clone().addScaledVector(palm,.023+.047*j+.013*i+curl*(1+j)).addScaledVector(across,(1.5-i)*.032).normalize();
         const q=new T.Quaternion().setFromUnitVectors(dir,target);
         rotateWorld(bone,q.multiply(bone.getWorldQuaternion(new T.Quaternion())));
       }
@@ -785,14 +832,14 @@ export function createNaturalRig(model){
     const a=.14+2.77*open,foreAngle=a+.055-.06*Math.sin(2*Math.PI*phase);
     for(const h of hands){
       const {s,side:name}=h;
-      collarMove(h,.254*open,.065*Math.sin(a));
+      collarMove(h,.06*open+.205*smooth(open,.18,1),.065*Math.sin(a));
       const upper=V(s*Math.sin(a),-Math.cos(a),.18*Math.sin(a));
       const fore=V(s*Math.sin(foreAngle),-Math.cos(foreAngle),.09+.185*Math.sin(foreAngle)).normalize();
       const palm=V(0,0,1);
       aim(name+'Arm',name+'ForeArm',upper);
       orientSegment(name+'ForeArm',name+'Hand',fore,palm);
       orientSegment(name+'Hand',name+'HandMiddle1',fore,palm);
-      relaxDigits(h,palm,.095);
+      relaxDigits(h,palm,.155-.073*open);
     }
     model.updateMatrixWorld(true);
   }
@@ -802,6 +849,16 @@ export function createNaturalRig(model){
     'burpee','sidebend','pullup','dbcurl','dbgoblet']);
   function pose(t){
     poseBody(t);
+    // Small world-space gaze adjustments on upright movements only.
+    // Leave the neck base, floor contacts and fixed-gaze drills untouched.
+    let nod=0;
+    if(exercise==='burpee')nod=-.11*(T.MathUtils.smoothstep(t,.015,.23)-T.MathUtils.smoothstep(t,.66,.83));
+    if(exercise==='dbpress'||exercise==='dblateral')nod=.026*liftAt(t);
+    if(exercise==='dbcurl')nod=.036*(1-Math.cos(2*Math.PI*t));
+    if(nod){
+      const head=bones.Head;
+      rotateWorld(head,new T.Quaternion().setFromAxisAngle(V(1,0,0),nod).multiply(head.getWorldQuaternion(new T.Quaternion())));
+    }
     if(!coupledArms.has(exercise))return;
     for(const h of hands){
       const upper=world(h.lower).sub(world(h.upper)).normalize();
@@ -937,31 +994,36 @@ export function createNaturalRig(model){
       plankPress(q);
     }else if(exercise==='jack'){
       // Hold each stance through compression, then travel only in flight.
-      const ph=t*2%1,air=T.MathUtils.smoothstep(ph,.09,.91);
+      const ph=t*2%1,air=T.MathUtils.smoothstep(ph,.32,.68);
       const open=t%1<.5?air:1-air,footX=lerp(.11,.33,open),dx=footX-.09;
       const armOpen=.5-.5*Math.cos(2*Math.PI*(t-.035));
-      const flight=T.MathUtils.clamp((ph-.09)/.82,0,1);
-      const hop=.38*flight*(1-flight);
-      const land=.047*(1-T.MathUtils.smoothstep(Math.min(ph,1-ph),0,.18));
+      const flight=T.MathUtils.clamp((ph-.32)/.36,0,1);
+      const hop=.47*flight*(1-flight);
+      // Ankles stay planted during compression and the next push-off.
+      const contact=ph<.32?ph+.32:ph-.68;
+      const land=contact<0?0:.066*(contact<.16?
+        1-(1-contact/.16)**3:1-T.MathUtils.smoothstep(contact,.16,.64));
       rootAt(V(0,.074+hop-land+Math.sqrt((Math.min(...feet.map(f=>f.L1+f.L2))-.01)**2-dx*dx)+.005,-.015-.42*land),V(0,1,0));
-      spinePitch(land*1.2,0);
+      spinePitch(land*1.35,.28*land);
       for(const f of feet){
         f.target.set(f.s*footX,.074+hop,-.048);
         solve(f,f.target,V(f.s*(.07+.22*open),0,1),f.side+'UpLeg',f.side+'Leg',f.side+'Foot');
         rotateWorld(f.foot,f.footQ);
         const a=lerp(.13,2.96,armOpen),b=a+.08-.068*Math.sin(2*Math.PI*t);
-        collarMove(f,.235*armOpen,.071*Math.sin(a));
+        collarMove(f,.055*armOpen+.21*T.MathUtils.smoothstep(armOpen,.18,1),.071*Math.sin(a));
         aim(f.side+'Arm',f.side+'ForeArm',V(f.s*Math.sin(a),-Math.cos(a),.145*Math.sin(a)));
         aim(f.side+'ForeArm',f.side+'Hand',V(f.s*Math.sin(b),-Math.cos(b),.07+.17*Math.sin(b)));
       }
     }else{
-      const mid=Math.sin(q*Math.PI),lead=mid*(t<.56 ? .04 : .012);
+      // Hips initiate the descent. Chest and gaze catch up after the reversal.
+      const mid=Math.sin(q*Math.PI),lead=mid*(t<.56 ? .036 : .017);
+      const hipDepth=repDepth((t+.012)%1),gaze=repDepth((t+.984)%1);
       const tilt=.033+.493*q+lead;
       const f0=feet[0],hp=rest.get(f0.upper).wp,rootRest=rest.get(bones.Hips).wp;
       const dx=stanceWidth/2-Math.abs(hp.x),dz=-.048-(-.055+hp.z-rootRest.z);
       const startY=.074+Math.sqrt((f0.L1+f0.L2-.008)**2-dx*dx-dz*dz)-(hp.y-rootRest.y);
-      rootAt(V(0,lerp(startY,.577,q),lerp(-.055,-.266,q)-.74*lead),V(0,1,0));
-      spinePitch(tilt,.02+.255*q);
+      rootAt(V(0,lerp(startY,.577,q),lerp(-.055,-.266,hipDepth)-.65*lead),V(0,1,0));
+      spinePitch(tilt,.02+.221*gaze+.014*mid);
       for(const f of feet){
         f.target.set(f.s*stanceWidth/2,.074,-.048);
         solve(f,f.target,V(f.s*(.18+.09*q-.42*faultAmt),0,1).normalize(),f.side+'UpLeg',f.side+'Leg',f.side+'Foot');
@@ -980,7 +1042,7 @@ export function createNaturalRig(model){
     if(exercise!=='armcircle'&&exercise!=='pushup'&&exercise!=='kickclap')for(const h of hands){
       const fore=world(h.end).sub(world(h.lower)).normalize(),palm=exercise==='jack'?V(0,0,1):V(-h.s,0,0);
       orientSegment(h.side+'ForeArm',h.side+'Hand',fore,palm);orientSegment(h.side+'Hand',h.side+'HandMiddle1',fore,palm);
-      if(exercise==='squat')relaxDigits(h,palm);else if(exercise==='jack')relaxDigits(h,palm,.10);
+      if(exercise==='squat')relaxDigits(h,palm,.205-.108*q);else if(exercise==='jack')relaxDigits(h,palm,.145-.047*Math.cos(2*Math.PI*t));
     }
     applyFault();secondaryHead(t);
     model.updateMatrixWorld(true);
