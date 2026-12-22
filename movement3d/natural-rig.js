@@ -619,7 +619,7 @@ export function createNaturalRig(model){
         const phase=(t+(s<0?.5:0))%1;
         const lift=T.MathUtils.smoothstep(phase,.01,.20)*(1-T.MathUtils.smoothstep(phase,.235,.495));
         const a=.15+2.24*lift;
-        upper=V(s*.145,-1,.035+.083*lift);
+        upper=V(s*.145,-1,.035+.083*lift+.56*lift*faultAmt);
         fore=V(.05*s,-Math.cos(a),Math.sin(a));
       }else if(press){
         collarMove(h,.035+.35*q,.084*(1-q));
@@ -907,7 +907,7 @@ export function createNaturalRig(model){
     const plank=exercise==='plank',diamond=exercise==='diamond',climber=exercise==='climber';
 
     // Anchor the toes. Derive hip travel from the leg length and inclination.
-    const ankle=.199,hipY=plank? .263:lerp(diamond? .385:.406,.216,q),sag=.10*faultAmt;
+    const ankle=.199,hipY=plank? .263:lerp(diamond? .385:.406,.216,q),sag=(climber?-.065:.062)*faultAmt;
     const up=V(0,(hipY-ankle)/.875,1).normalize();
     rootAt(V(0,hipY,0),up);
     const a=world(feet[0].upper),length=Math.min(...feet.map(f=>f.L1+f.L2))-.0002;
@@ -935,7 +935,7 @@ export function createNaturalRig(model){
     for(const h of hands){
       if(plank){
         aim(h.side+'Arm',h.side+'ForeArm',V(h.s*.025,-1,0));
-        aim(h.side+'ForeArm',h.side+'Hand',V(-h.s*.16,-.068,1));
+        aim(h.side+'ForeArm',h.side+'Hand',V(-h.s*.16,-.068+.014*faultAmt,1));
         floorHand(h);continue;
       }
       if(!climber){
