@@ -49,6 +49,10 @@ export default function ExerciseDemo({ demo, playing = true, compact = false, kg
       if (e.data?.type === 'movement3d-progress' && active && timeline.current) {
         timeline.current.valueAsNumber = Math.round(e.data.position * 1000)
       }
+      if (e.data?.type === 'movement3d-freeze' && !compact && Number.isFinite(e.data.position)) {
+        setLocalPlay(false)
+        if (timeline.current) timeline.current.valueAsNumber = Math.round(e.data.position * 1000)
+      }
       if (e.data?.type === 'movement3d-exit') setExpanded(false)
       if (e.data?.type === 'movement3d-error') setFailed(true)
     }

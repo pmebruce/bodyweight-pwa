@@ -380,7 +380,10 @@ export function createNaturalRig(model){
       const low=Math.asin(T.MathUtils.clamp((world(h.upper).y-.046)/h.L1,-.45,.45));
       const angle=lerp(Math.PI/2+low,.085,lift);
       const reach=Math.sin(angle);
-      const upper=V(s*.6*reach,Math.cos(angle),.8*reach);
+      // In the comparison the elbows flare outward. Keep the forearms
+      // vertical and the weights attached in both versions.
+      const spread=.6+.38*faultAmt;
+      const upper=V(s*spread*reach,Math.cos(angle),Math.sqrt(1-spread*spread)*reach);
       const fore=V(-s*.075*lift,1,-.045*lift).normalize();
       const palm=V(-s*.8,0,.6);
       palm.addScaledVector(fore,-palm.dot(fore)).normalize();
@@ -411,8 +414,9 @@ export function createNaturalRig(model){
     turn('Spine1',pelvis+.19*curl+.08*rise-.074*settle);
     const chest=pelvis-.025+.41*curl+.14*rise-.16*settle;
     turn('Spine2',chest);
-    turn('Neck',chest-.267+.15*curl-.11*rise);
-    turn('Head',chest-.12+.36*curl-.10*rise);
+    const tuck=full?faultAmt*curl:0;
+    turn('Neck',chest-.267+.15*curl-.11*rise+.33*tuck);
+    turn('Head',chest-.12+.36*curl-.10*rise+.68*tuck);
     crossedChestArms(pitch(chest+.11));
     function plant(){
       for(const f of feet){

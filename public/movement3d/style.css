@@ -6,3 +6,41 @@
 .legend[hidden]{display:none}.top button:disabled{opacity:.45;cursor:default}
 
 body.has-hud #viewport{top:108px}body.has-hud .angles{bottom:9px}body.has-hud #hud{top:51px;left:12px;right:12px;min-width:0;display:grid;grid-template-columns:auto 1fr;align-items:center;background:#ffffffc9;padding:8px 10px}body.has-hud #hud[hidden]{display:none}body.has-hud #hud .phase{grid-column:1/-1;width:100%}body.has-hud #tempo{text-align:right}body.has-hud #breath{font-size:13px}body.has-hud #tempo{font-size:10px}@media(max-height:350px){body.has-hud #viewport{top:78px}body.has-hud #hud{top:39px;padding:4px 8px;gap:3px}body.has-hud #tempo{display:block;font-size:9px}body.has-hud #breath{font-size:11px}}
+
+/* Lesson controls occupy the existing tempo and camera margins. */
+#viewport canvas[hidden],.tops button[hidden],#analysis-panel[hidden],#keyframes[hidden]{display:none}
+body.lesson .top{left:7px;right:7px;gap:4px}
+body.lesson .tops{gap:4px}
+body.lesson .top button{padding-inline:7px;font-size:13px}
+body.lesson .legend{padding:5px;gap:3px;font-size:11px}
+body.lesson .legend i.secondary{margin-left:1px}
+body.teaching .legend,body.teaching #faultcue,body.teaching #hud{display:none}
+body.teaching.has-hud #viewport{top:52px}
+body.teaching .tops{width:100%;justify-content:space-between}
+body.teaching .tops button{flex:auto;padding:4px;white-space:nowrap;font-weight:600}
+#analysis-panel{position:absolute;top:0;left:8px;right:8px;display:grid;grid-template-columns:83px 1fr;gap:1px 8px;align-items:center;background:#ffffffed;border-radius:13px;padding:5px;color:#153f38;box-shadow:0 2px 10px #214c4310}
+#analysis-panel button{grid-row:span 2;background:#e0f0ea;color:#145448;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums;padding:0;border:0;height:42px}
+#analysis-panel strong{font-size:13px;line-height:1.25}
+#analysis-panel small{font-size:11px;color:#48615d}
+#analysis-panel.bad{background:#fff2cf;color:#854300}
+#keyframes{position:absolute;bottom:58px;left:50%;transform:translateX(-50%);width:min(96%,320px);display:flex;padding:3px;gap:2px;border:1px solid #c9dad4;border-radius:14px;background:#ffffffef}
+#keyframes button{flex:1;border:0;font-size:13px;font-weight:650;padding:3px;min-height:37px;border-radius:10px}
+#keyframes button[aria-pressed=true]{background:#d7ede7;color:#125446}
+body.teaching .angles button{padding-inline:3px;font-size:13px}
+@media(max-width:335px){
+ body.lesson .top button{padding-inline:4px;font-size:12px}
+ body.lesson .legend{font-size:10px}
+ #analysis-panel strong{font-size:12px}
+}
+@media(max-height:375px){
+ body.teaching.has-hud #viewport{top:41px}
+ body.teaching .top{top:5px}
+ body.teaching .tops button,#keyframes button,body.teaching .angles button{min-height:31px;padding:2px}
+ #keyframes{bottom:46px}
+ body.teaching .angles{bottom:4px}
+ #analysis-panel{padding:2px 4px}
+ #analysis-panel small{font-size:10px}
+}
+body.teaching #fault[aria-pressed=true]{background:#934416;color:white;border-color:#934416}
+body.teaching .angles{background:#fff}
+body.teaching #keyframes{background:#f9fcfb}
