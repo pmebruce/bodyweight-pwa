@@ -58,12 +58,18 @@ export function createNaturalRig(model){
   function torso(up,headUp=up){aim('Spine','Spine1',up);aim('Spine1','Spine2',up);aim('Spine2','Neck',up);aim('Neck','Head',headUp);aim('Head','HeadTop_End',headUp);}
   function crossedChestArms(up){
     const forward=V(1,0,0).cross(up).normalize(),chest=world(bones.Spine2);
+    const sitting=exercise==='situp';
     for(const h of hands){
-      const target=chest.clone().addScaledVector(up,.170+(h.s>0? .015:0)).addScaledVector(forward,h.s>0? .182:.141).add(V(-h.s*.110,0,0));
-      solve(h,target,V(h.s,0,0).addScaledVector(up,-.65).addScaledVector(forward,.12),h.side+'Arm',h.side+'ForeArm',h.side+'Hand');
+      // Keep the crossed arms above the thighs. Stagger the wrists so
+      // the outer forearm clears the inner one near the sternum.
+      const depth=sitting ? (h.s>0 ? .153:.115) : (h.s>0 ? .182:.141);
+      const target=chest.clone().addScaledVector(up,(sitting ? .23:.170)+(h.s>0 ? .015:0))
+        .addScaledVector(forward,depth).add(V(-h.s*.110,0,0));
+      solve(h,target,V(h.s,0,0).addScaledVector(up,sitting?-.51:-.65).addScaledVector(forward,.12),h.side+'Arm',h.side+'ForeArm',h.side+'Hand');
       // Constrain both finger direction AND palm normal in the chest frame.
       // A single-vector aim leaves wrist roll undetermined as the torso curls.
-      const finger=V(-h.s*.77,0,0).addScaledVector(up,.64).addScaledVector(forward,h.s>0? -.19:-.07).normalize();
+      const inward=sitting ? (h.s>0 ? -.31:-.2) : (h.s>0 ? -.19:-.07);
+      const finger=V(-h.s*.77,0,0).addScaledVector(up,sitting ? .46:.64).addScaledVector(forward,inward).normalize();
       const palm=forward.clone().negate();palm.addScaledVector(finger,-palm.dot(finger)).normalize();
       orientSegment(h.side+'ForeArm',h.side+'Hand',world(h.end).sub(world(h.lower)),palm);
       orientSegment(h.side+'Hand',h.side+'HandMiddle1',finger,palm);
@@ -392,23 +398,26 @@ export function createNaturalRig(model){
     const u=t<peak?t/peak:(1-t)/(1-peak);
     const smooth=T.MathUtils.smoothstep;
     const curl=smooth(u,0,full?.76:1),rise=full?smooth(u,.14,1):0;
-    const pelvis=-1.57+.11*curl+1.04*rise;
+    // Uncurl the upper spine near the top. The remaining rotation comes
+    // from the hips, keeping space between the rib cage and the thighs.
+    const settle=smooth(u,.48,1)*rise;
+    const pelvis=-1.57+.11*curl+1.04*rise-.025*settle;
     const pitch=a=>V(0,Math.cos(a),Math.sin(a));
     const up=pitch(pelvis),root=V(0,.108,-.085+.019*rise);
     rootAt(root,up);
     const frame=a=>new T.Quaternion().setFromAxisAngle(V(1,0,0),a);
     const turn=(key,a)=>rotateWorld(bones[key],frame(a).multiply(rest.get(bones[key]).wq));
-    turn('Spine',pelvis+.09*curl+.04*rise);
-    turn('Spine1',pelvis+.19*curl+.08*rise);
-    const chest=pelvis-.025+.41*curl+.14*rise;
+    turn('Spine',pelvis+.09*curl+.04*rise-.024*settle);
+    turn('Spine1',pelvis+.19*curl+.08*rise-.074*settle);
+    const chest=pelvis-.025+.41*curl+.14*rise-.16*settle;
     turn('Spine2',chest);
     turn('Neck',chest-.267+.15*curl-.11*rise);
     turn('Head',chest-.12+.36*curl-.10*rise);
     crossedChestArms(pitch(chest+.11));
     function plant(){
       for(const f of feet){
-        f.target.set(f.s*.13,soleHeight(f,0),full?.535:.476);
-        solve(f,f.target,V(f.s*.045,1,0),f.side+'UpLeg',f.side+'Leg',f.side+'Foot');
+        f.target.set(f.s*(full ? .149:.13),soleHeight(f,0),full ? .676:.476);
+        solve(f,f.target,V(f.s*(full ? .10:.045),1,0),f.side+'UpLeg',f.side+'Leg',f.side+'Foot');
         const knee=world(f.lower);
         aimInFrame(f.side+'UpLeg',f.side+'Leg',knee.sub(world(f.upper)),frame(-2.35));
         aim(f.side+'Leg',f.side+'Foot',f.target.clone().sub(world(f.lower)));

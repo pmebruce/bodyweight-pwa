@@ -38,6 +38,14 @@ for(const name of ['march','steptouch','highknees','sidecrunch','dbcalf','dips',
     if(name==='situp'||name==='crunch'){
       assert(h[4]<.004,label+' seat floating');
       assert(Math.max(h[0],h[1])<.004,label+' heel lifted');
+      // Distances are between bone landmarks, not skin surfaces.
+      if(name==='situp')for(const side of ['Left','Right']){
+        const at=key=>position(rig.bones[side+key]);
+        const thigh=new T.Line3(at('UpLeg'),at('Leg'));
+        const elbow=at('ForeArm');
+        const closest=thigh.closestPointToPoint(elbow,true,new T.Vector3());
+        assert(closest.distanceTo(elbow)>.16,label+' elbow crowded against thigh');
+      }
       const neck=position(rig.bones.Neck),hips=position(rig.bones.Hips);
       if(j===16){
         assert(neck.z<hips.z,label+' torso folded past pelvis');
