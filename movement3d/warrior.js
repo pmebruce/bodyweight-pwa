@@ -3,6 +3,7 @@ function parted(body, head) {
   const hair = new T.Group(),
     points = [],
     colors = [],
+    strands = [],
     idx = [],
     vec = T.Vector3;
   let seed = 921;
@@ -48,7 +49,8 @@ function parted(body, head) {
           .addScaledVector(U, Math.cos(a) * w * amp)
           .addScaledVector(N, Math.sin(a) * h * amp * (0.91 + z * 0.1));
         points.push(...pt.multiplyScalar(0.001).toArray());
-        colors.push(0.008 * col, 0.0076 * col, 0.0092 * col);
+        colors.push(0.014 * col, 0.0102 * col, 0.009 * col);
+        strands.push(D.x,D.y,D.z);
         const b = offset + j * ring,
           l = (k + 1) % ring;
         if (j)
@@ -191,16 +193,21 @@ function parted(body, head) {
   geo.setAttribute("color", new T.BufferAttribute(new Float32Array(colors), 3));
   geo.setIndex(idx);
   geo.computeVertexNormals();
-  hair.add(
-    new T.Mesh(
-      geo,
-      new T.MeshStandardMaterial({
-        vertexColors: true,
-        side: 2,
-        roughness: 0.77,
-      }),
-    ),
-  );
+  geo.setAttribute("strand",new T.Float32BufferAttribute(strands,3));
+  const fiber=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.69});
+  // An elongated sheen follows each curved lock, without a texture lookup.
+  fiber.onBeforeCompile=shader=>{
+    shader.vertexShader="attribute vec3 strand; varying vec3 fiberDir;\n"+shader.vertexShader.replace(
+      "#include <begin_vertex>","#include <begin_vertex>\n fiberDir=normalMatrix*strand;");
+    shader.fragmentShader="varying vec3 fiberDir;\n"+shader.fragmentShader.replace(
+      "#include <lights_fragment_end>",`#include <lights_fragment_end>
+        vec3 halfDir=normalize(normalize(vViewPosition)+normalize((viewMatrix*vec4(-.55,.76,.49,0.)).xyz));
+        float slope=dot(normalize(fiberDir),halfDir)+.13;
+        float band=exp(-24.*slope*slope)*max(0.,dot(normal,halfDir));
+        reflectedLight.directSpecular=reflectedLight.directSpecular*.53+vec3(.041,.034,.031)*band;
+      `);
+  };
+  hair.add(new T.Mesh(geo,fiber));
   for (let i = 0; i < 4; i++) {
     const band = new T.Mesh(
       new T.SphereGeometry(0.027, 32, 16),
