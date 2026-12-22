@@ -22,7 +22,7 @@ const idx=Array.from({length:g.position.count},(_,i)=>{
  return /^(foot|ball)_/.test(n)?+n.endsWith('_r'):/^(hand|thumb|index|middle|pinky|ring)_/.test(n)?2+(+n.endsWith('_r')):n==='head'?5:/arm_/.test(n)?6:4
 })
 // Sample skinned surfaces in metres, including the loop seam.
-for(const name of ['march','steptouch','highknees','sidecrunch','dbcalf','dips','bridge','pullup','birddog','bicycle']){
+for(const name of ['march','steptouch','highknees','sidecrunch','dbcalf','dips','bridge','pullup','birddog','bicycle','situp','crunch']){
   rig.setExercise(name);
   let previous;
   for(let j=0;j<=32;j++){
@@ -35,6 +35,15 @@ for(const name of ['march','steptouch','highknees','sidecrunch','dbcalf','dips',
     }
     const label=name+' frame '+j;
     assert(Math.min(...h)>-.003,label+' below floor');
+    if(name==='situp'||name==='crunch'){
+      assert(h[4]<.004,label+' seat floating');
+      assert(Math.max(h[0],h[1])<.004,label+' heel lifted');
+      const neck=position(rig.bones.Neck),hips=position(rig.bones.Hips);
+      if(j===16){
+        assert(neck.z<hips.z,label+' torso folded past pelvis');
+        assert(name==='situp'?neck.y>.55:neck.y<.48,label+' wrong curl height');
+      }
+    }
     if(name==='bicycle'||name==='birddog'){
       assert((name==='bicycle'?h[4]:Math.min(h[2],h[3]))<.004,label+' missing support');
       continue;
