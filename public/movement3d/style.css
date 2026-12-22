@@ -15,7 +15,7 @@ body.lesson .top button{padding-inline:7px;font-size:13px}
 body.lesson .legend{padding:5px;gap:3px;font-size:11px}
 body.lesson .legend i.secondary{margin-left:1px}
 body.teaching .legend,body.teaching #faultcue,body.teaching #hud{display:none}
-body.teaching.has-hud #viewport{top:52px}
+body.teaching #viewport,body.teaching.has-hud #viewport{top:52px}
 body.teaching .tops{width:100%;justify-content:space-between}
 body.teaching .tops button{flex:auto;padding:4px;white-space:nowrap;font-weight:600}
 #analysis-panel{position:absolute;top:0;left:8px;right:8px;display:grid;grid-template-columns:83px 1fr;gap:1px 8px;align-items:center;background:#ffffffed;border-radius:13px;padding:5px;color:#153f38;box-shadow:0 2px 10px #214c4310}
@@ -33,7 +33,7 @@ body.teaching .angles button{padding-inline:3px;font-size:13px}
  #analysis-panel strong{font-size:12px}
 }
 @media(max-height:375px){
- body.teaching.has-hud #viewport{top:41px}
+ body.teaching #viewport,body.teaching.has-hud #viewport{top:41px}
  body.teaching .top{top:5px}
  body.teaching .tops button,#keyframes button,body.teaching .angles button{min-height:31px;padding:2px}
  #keyframes{bottom:46px}

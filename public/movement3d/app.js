@@ -1,4 +1,4 @@
-import {lessons,stages,joints as jointsByName} from './lessons.js';
+import {armCirclePhase,lessons,stages,joints as jointsByName} from './lessons.js';
 import {createShapeDriver,belly,performanceAt,effortTime} from './muscle-shape.js';
 import * as T from './assets/three.module.js';
 import {GLTFLoader} from './assets/GLTFLoader.js';
@@ -417,22 +417,25 @@ function updateContacts(){
 }
 
 // All measurements use world-space bones. The camera only projects the drawing.
-const lesson=lessons[exercise],steps=lesson&&stages(meta.phases);
+const lesson=lessons[exercise],steps=lesson&&stages(meta.phases,lesson);
 const paths=new Map(),contraction={value:0};
 let teaching=false,focus=false,jointIndex=0;
-const isLeg=exercise==='squat';
+const isLeg=['squat','dbgoblet'].includes(exercise);
 function point(side,name){
   const bone=rig.bones[side+name]??rig.bones[name];
   return bone.getWorldPosition(new T.Vector3());
 }
+function currentJoint(){
+  return lesson.checks ? lesson.checks[(steps.index(time)+jointIndex)%4] : lesson.angles[jointIndex];
+}
 function limb(side){
-  return jointsByName[lesson.angles[jointIndex]].map(name=>point(side,name));
+  return jointsByName[currentJoint()].map(name=>point(side,name));
 }
 function samplePath(key){
-  if(!lesson||paths.get(key)?.Left.length>=40)return;
+  if(!lesson||lesson.checks||paths.get(key)?.Left.length>=40)return;
   if(!paths.has(key))paths.set(key,{Left:[],Right:[],LeftWrist:[],RightWrist:[]});
   for(const side of ['Left','Right']){
-    const db=dumbbells[side==='Left'?0:1];
+    const db=lesson.track==='啞鈴' ? dumbbells[dumbbells.length===1||side==='Left'?0:1] : null;
     if(db)paths.get(key)[side+'Wrist'].push(point(side,'Hand'));
     paths.get(key)[side].push(db?db.getWorldPosition(new T.Vector3()):point(side,lesson.bone));
   }
@@ -448,7 +451,11 @@ readout.id='analysis-panel';
 readout.hidden=true;
 readout.innerHTML='<button aria-label="切換關節角度"></button><strong></strong><small></small>';
 const angleButton=readout.firstElementChild;
-angleButton.onclick=()=>{jointIndex=1-jointIndex;needsRender=true;};
+angleButton.onclick=()=>{
+  if(lesson.checks)strip.children[(steps.index(time)+1)%4].click();
+  else jointIndex=1-jointIndex;
+  needsRender=true;
+};
 const strip=document.createElement('div');
 strip.id='keyframes';
 strip.hidden=true;
@@ -459,6 +466,7 @@ for(const [i,label] of (lesson?.labels??[]).entries()){
   button.textContent=label;
   button.onclick=()=>{
     playing=false;loops=0;time=prevTime=steps.times[i];lastPose=NaN;
+    if(lesson.checks)setFocus(true);
     parent.postMessage({type:'movement3d-freeze',position:time},location.origin);
   };
   strip.append(button);
@@ -491,6 +499,11 @@ teach.onclick=()=>{
   applyFaultState();
 };
 function nearSide(){
+  if(exercise==='sideplank')return 'Left';
+  if(lesson.firstSide&&!(playing&&focus)){
+    const first=lesson.firstSide;
+    return time<.5?first:(first==='Left'?'Right':'Left');
+  }
   const yaw=(orbit??presets[angle]).yaw;
   return Math.sin(yaw)>=0?'Left':'Right';
 }
@@ -516,22 +529,24 @@ function paintLesson(){
   const [base,pivot,end]=primary;
   const primaryAngle=T.MathUtils.radToDeg(base.clone().sub(pivot).angleTo(end.clone().sub(pivot)));
   const straight=T.MathUtils.smoothstep(primaryAngle,45,170);
-  contraction.value=highlighted&&!bad?(exercise==='dbcurl'||exercise==='situp'?1-straight:straight):0;
+  contraction.value=highlighted&&!bad&&['squat','pushup','situp','dbcurl','dbfloorpress'].includes(exercise)?(exercise==='dbcurl'||exercise==='situp'?1-straight:straight):0;
   readout.classList.toggle('bad',bad);
   const stage=steps.index(time);
-  const joint=lesson.angles[jointIndex];
+  const joint=currentJoint();
   const angleLabel=joint+' '+Math.round(jointDegrees)+'° ⇄';
   if(angleButton.textContent!==angleLabel)angleButton.textContent=angleLabel;
-  const labelKey=[bad,stage,highlighted,joint,kg].join('-');
+  const labelKey=[bad,stage,highlighted,joint,kg,side].join('-');
   if(readout.dataset.state!==labelKey){
     readout.dataset.state=labelKey;
     const compareTip=exercise==='dbfloorpress'&&stage===2?'放下時留意雙肘外張':
       stage===0&&exercise==='squat'?'下蹲時留意膝蓋內夾':
       stage===0&&exercise==='situp'?'捲起時留意過度低頭':
-      stage===0&&exercise==='dbcurl'?'彎舉時留意手肘前抬':lesson.bad;
+      stage===0&&exercise==='dbcurl'?'彎舉時留意手肘前抬':lesson.bad??fault?.bad;
     readout.children[1].textContent=bad?'錯誤 · '+compareTip:lesson.cues[stage];
     const track=lesson.track==='啞鈴'&&!kg?'手腕':lesson.track;
-    readout.children[2].textContent=track+'軌跡 · 點角度看'+lesson.angles[1-jointIndex]+'關節';
+    const prefix=lesson.firstSide?(side==='Left'?'左':'右'):'';
+    readout.children[2].textContent=lesson.checks?'定姿觀察 · 點下方看局部特寫':
+      prefix+track+'軌跡 · 點角度看'+lesson.angles[1-jointIndex]+'關節';
     [...strip.children].forEach((button,i)=>button.setAttribute('aria-pressed',String(stage===i)));
   }
   const xy=v=>{const p=v.clone().project(camera);return [(1+p.x)*w/2,(1-p.y)*h/2]};
@@ -555,7 +570,7 @@ function paintLesson(){
     line(farSide,'#ffffffce',3.5);line(farSide,ink,1.5);
   }
   const trail=paths.get(bad?'bad':'normal')?.[side+(lesson.track==='啞鈴'&&!kg?'Wrist':'')];
-  if(trail){line(trail,'#ffffffcd',4);line(trail,ink,2,[4,5]);}
+  if(trail&&!lesson.checks){line(trail,'#ffffffcd',4);line(trail,ink,2,[4,5]);}
   line(joints,'#ffffffe0',4.5);line(joints,ink,2);
   for(const [i,v] of joints.entries()){
     ctx.beginPath();ctx.arc(...xy(v),i===1?5:3.5,0,2*Math.PI);
@@ -715,25 +730,20 @@ async function load(){const parts=Array.from({length:10},(_,i)=>`assets/human-${
 function posePhase(t){
   if(meta.db)return loadedPhase(exercise,t,kg);
   if(exercise!=='armcircle')return effortTime(t,phases);
-  const seconds=8.4*Math.min(t,1-t);
-  const ramp=.2;
-  const turns=seconds<ramp ? seconds**2/(2*ramp)
-    :seconds>4 ? 4-(4.2-seconds)**2/(2*ramp)
-    :seconds-ramp/2;
-  return turns%1;
+  return armCirclePhase(t);
 }
 function fitBounds(){
  if(!rig)return;
  // Keep the reference camera fixed when comparing two poses at the same time.
  if(teaching && boundsCache.has('normal')){
    bounds.copy(boundsCache.get('normal'));
-   if(faultOn&&!paths.has('bad')){
-     for(let j=0;j<40;j++){rig.pose(j/40);samplePath('bad');}
+   if(faultOn&&!lesson.checks&&!paths.has('bad')){
+     for(let j=0;j<40;j++){rig.pose(j/40);updateDumbbells(dumbbells,rig,bodyModel);samplePath('bad');}
    }
    return;
  }
  const cacheKey=faultOn?(faultLoop%2===0?'bad':'good'):'normal';if(boundsCache.has(cacheKey)){bounds.copy(boundsCache.get(cacheKey));return;}bounds.makeEmpty();if(dumbbells.length)setDumbbellKg(dumbbells,60);
- for(let i=0;i<40;i++){rig.pose(i/40);samplePath(cacheKey);updateDumbbells(dumbbells,rig,bodyModel);bounds.union(new T.Box3().setFromObject(bodyModel,true));}
+ for(let i=0;i<40;i++){rig.pose(i/40);updateDumbbells(dumbbells,rig,bodyModel);samplePath(cacheKey);bounds.union(new T.Box3().setFromObject(bodyModel,true));}
  if(dumbbells.length)setDumbbellKg(dumbbells,kg);
  bounds.expandByScalar(.039);bounds.min.y=Math.min(0,bounds.min.y);if(prop.children.length)bounds.union(new T.Box3().setFromObject(prop));boundsCache.set(cacheKey,bounds.clone());
 }
@@ -755,7 +765,7 @@ function updateHud(){if(!phases||hud.hidden)return;const p=phases.find(p=>time>=
 const fault=meta.fault??lesson?.fault;let faultOn=params.get('fault')==='1',faultLoop=0,prevTime=time;
 if(fault){$('fault').hidden=!meta.fault&&exercise!=='dbcurl';$('fault').onclick=()=>{faultOn=!faultOn;faultLoop=0;applyFaultState();};}
 function applyFaultState(){
-  $('fault').hidden=!teaching&&!meta.fault&&exercise!=='dbcurl';
+  $('fault').hidden=!fault||(!teaching&&!meta.fault&&exercise!=='dbcurl');
   $('fault').textContent=teaching?(faultOn?'看標準':'看錯誤'):'常見錯誤';
   $('fault').setAttribute('aria-pressed',String(faultOn));const cue=$('faultcue'),bad=faultOn&&faultLoop%2===0;
   if(!faultOn){cue.hidden=true;rig?.setFault(0,null);rig?.setHighlight(highlighted);document.querySelector('.legend').hidden=false;$('muscle').disabled=false;needsRender=true;lastPose=NaN;fitBounds();view();return;}
