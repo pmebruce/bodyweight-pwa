@@ -59,11 +59,11 @@ export function createNaturalRig(model){
   function crossedChestArms(up){
     const forward=V(1,0,0).cross(up).normalize(),chest=world(bones.Spine2);
     for(const h of hands){
-      const target=chest.clone().addScaledVector(up,.170+(h.s>0? .015:0)).addScaledVector(forward,h.s>0? .210:.145).add(V(-h.s*.110,0,0));
+      const target=chest.clone().addScaledVector(up,.170+(h.s>0? .015:0)).addScaledVector(forward,h.s>0? .182:.141).add(V(-h.s*.110,0,0));
       solve(h,target,V(h.s,0,0).addScaledVector(up,-.65).addScaledVector(forward,.12),h.side+'Arm',h.side+'ForeArm',h.side+'Hand');
       // Constrain both finger direction AND palm normal in the chest frame.
       // A single-vector aim leaves wrist roll undetermined as the torso curls.
-      const finger=V(-h.s*.77,0,0).addScaledVector(up,.64).normalize();
+      const finger=V(-h.s*.77,0,0).addScaledVector(up,.64).addScaledVector(forward,h.s>0? -.19:-.07).normalize();
       const palm=forward.clone().negate();palm.addScaledVector(finger,-palm.dot(finger)).normalize();
       orientSegment(h.side+'ForeArm',h.side+'Hand',world(h.end).sub(world(h.lower)),palm);
       orientSegment(h.side+'Hand',h.side+'HandMiddle1',finger,palm);
@@ -385,7 +385,47 @@ export function createNaturalRig(model){
       closeFist(h,palm);
     }
   }
+  // Roll from the upper trunk first. The seat, not the ankles, sets pelvis
+  // height. Keep the pelvis behind the rib cage as the thighs approach it.
+  function floorCurl(t){
+    const full=exercise==='situp',peak=MOTIONS[exercise].phases[0].b;
+    const u=t<peak?t/peak:(1-t)/(1-peak);
+    const smooth=T.MathUtils.smoothstep;
+    const curl=smooth(u,0,full?.76:1),rise=full?smooth(u,.14,1):0;
+    const pelvis=-1.57+.11*curl+1.04*rise;
+    const pitch=a=>V(0,Math.cos(a),Math.sin(a));
+    const up=pitch(pelvis),root=V(0,.108,-.085+.019*rise);
+    rootAt(root,up);
+    const frame=a=>new T.Quaternion().setFromAxisAngle(V(1,0,0),a);
+    const turn=(key,a)=>rotateWorld(bones[key],frame(a).multiply(rest.get(bones[key]).wq));
+    turn('Spine',pelvis+.09*curl+.04*rise);
+    turn('Spine1',pelvis+.19*curl+.08*rise);
+    const chest=pelvis-.025+.41*curl+.14*rise;
+    turn('Spine2',chest);
+    turn('Neck',chest-.267+.15*curl-.11*rise);
+    turn('Head',chest-.12+.36*curl-.10*rise);
+    crossedChestArms(pitch(chest+.11));
+    function plant(){
+      for(const f of feet){
+        f.target.set(f.s*.13,soleHeight(f,0),full?.535:.476);
+        solve(f,f.target,V(f.s*.045,1,0),f.side+'UpLeg',f.side+'Leg',f.side+'Foot');
+        const knee=world(f.lower);
+        aimInFrame(f.side+'UpLeg',f.side+'Leg',knee.sub(world(f.upper)),frame(-2.35));
+        aim(f.side+'Leg',f.side+'Foot',f.target.clone().sub(world(f.lower)));
+        rotateWorld(f.foot,f.footQ);
+      }
+    }
+    plant();
+    const point=V();
+    let seat=Infinity;
+    for(const {mesh,indices} of seatSamples)for(const i of indices)
+      seat=Math.min(seat,mesh.getVertexPosition(i,point).applyMatrix4(mesh.matrixWorld).y);
+    if(Number.isFinite(seat))root.y+=.001-seat;
+    rootAt(root,up);
+    plant();
+  }
   function retarget(t){
+    if(exercise==='situp'||exercise==='crunch'){floorCurl(t);return;}
     if(!motionCache.has(exercise))motionCache.set(exercise,createMotion(exercise));
     const f=motionCache.get(exercise).at(t),up=direction(f,f.axis),headUp=direction(f,[Math.sin(f.headA*rad),Math.cos(f.headA*rad)]);
     const root=f.front?V((f.p[0]-100)*pointScale,(128-f.p[1])*pointScale,0):V(0,(128-f.p[1])*pointScale,(f.p[0]-100)*pointScale);
@@ -444,7 +484,6 @@ export function createNaturalRig(model){
       finishHands(f,t);
       return;
     }
-    if(exercise==='crunch'||exercise==='situp')crossedChestArms(up);
     if(exercise==='punch')straightPunch(t,up,headUp);
     if(exercise==='uppercut')uppercut(t,up,headUp);
     if(exercise==='jumpsquat'){jumpSquatLegs(t,up);finishHands(f,t);model.updateMatrixWorld(true);return;}
@@ -1168,7 +1207,7 @@ export function createNaturalRig(model){
   }
   // Secondary motion: the head lags the trunk's vertical velocity a little and breathes slowly on long loops.
   function secondaryHead(t){
-    if(['armcircle','squat','pushup','jack','dbrow','dbtricep'].includes(exercise))return; // Head already follows the procedural torso.
+    if(['situp','crunch','armcircle','squat','pushup','jack','dbrow','dbtricep'].includes(exercise))return; // Head already follows the procedural torso.
     if(!motionCache.has(exercise))motionCache.set(exercise,createMotion(exercise));
     const m=motionCache.get(exercise),dur=MOTIONS[exercise].duration,dt=.02,a=m.at(t).p[1],b=m.at(t-dt).p[1];
     const vel=(a-b)/(dt*dur);// svg units per second (+ = moving down)

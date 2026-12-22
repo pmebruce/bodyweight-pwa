@@ -136,6 +136,12 @@ function styleAthlete(mesh){
     }
     const h=p.y;
     coords.set([Math.abs(p.x),h,core+leg],3*i);
+    // Leave room at the waist while folding the torso over the hips.
+    if(exercise==='situp'||exercise==='crunch'){
+      const belt=core*bell((h-1.103)/.107);
+      p.x*=1+.075*belt;
+      p.z*=1+.084*belt;
+    }
     // Gentle athletic taper and a little more volume over the upper thighs.
     p.x*=1+core*(.045*bell((h-1.39)/.12)-.045*bell((h-1.12)/.105));
     p.z*=1+.028*core*bell((h-1.37)/.08);
@@ -308,14 +314,14 @@ function styleAthlete(mesh){
         diffuseColor.rgb*=1.+neutral*(surfaceTone.x+surfaceTone.y*vec3(.032,-.018,-.023));
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.016,.009),muscle*shorten*.63);
         float hem=fit.y-.722+.017*smoothstep(.14,.21,fit.x);
-        float waist=1.036-fit.y-.012*smoothstep(.09,.18,fit.x);
+        float waist=${exercise==='situp'||exercise==='crunch'?'1.063':'1.036'}-fit.y-.012*smoothstep(.09,.18,fit.x);
         float fabric=smoothstep(-.003,.003,min(hem,waist))*smoothstep(.35,.65,fit.z);
         vec3 navy=mix(vec3(.012,.024,.046),vec3(.032,.067,.097),smoothstep(.155,.186,fit.x));
         navy*=mix(.52,1.,smoothstep(.032,.036,waist));
         float trim=1.-smoothstep(.002,.006,abs(hem-.014));
         navy=mix(navy,vec3(.07,.58,.5),trim);
         float heat=smoothstep(.76,.94,diffuseColor.r)*(1.-smoothstep(.14,.29,diffuseColor.b));
-        diffuseColor.rgb=mix(diffuseColor.rgb,mix(navy,diffuseColor.rgb,heat*.72),fabric);
+        diffuseColor.rgb=mix(diffuseColor.rgb,mix(navy,diffuseColor.rgb,heat*.72${exercise==='situp'||exercise==='crunch'?'*smoothstep(.114,.164,waist)':''}),fabric);
       `).replace('#include <normal_fragment_begin>',`#include <normal_fragment_begin>
         // Blend the deformed surface normal into the smooth skin normal.
         vec3 surface=cross(dFdx(vViewPosition),dFdy(vViewPosition));
