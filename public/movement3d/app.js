@@ -25,24 +25,24 @@ renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(35,1,.1,40);let angle=portraitPreview?'front':meta.front?'front':exercise==='pushup'?'side':'three';const bounds=new T.Box3(new T.Vector3(-.6,0,-.8),new T.Vector3(.6,1.9,.8));
 // Studio lighting. Transparent canvas keeps the backdrop continuous behind the HUD.
 document.body.style.background='radial-gradient(ellipse at 50% 39%, #fff 0%, #eef3f4 53%, #c9d7db 110%)';
-scene.add(new T.HemisphereLight(0xfff6ec,0xc6d3df,.93));
-const key=new T.DirectionalLight(0xfff3e6,2.92);
+scene.add(new T.HemisphereLight(0xfffaf3,0xcbdbe6,1.11));
+const key=new T.DirectionalLight(0xfff1de,2.64);
 const raisedArms=['kickclap','armcircle','stepjack','jack','dbpress','dblateral','dbtricep'].includes(exercise);
 if(raisedArms)key.position.set(-2.2,4.2,4.9);
-else key.position.set(-3.4,4.7,3.0);
+else key.position.set(-3.7,5.6,3.65);
 key.castShadow=true;
 key.shadow.mapSize.set(1024,1024);
 Object.assign(key.shadow.camera,{left:-2,right:2,top:2.6,bottom:-2,near:.5,far:12});
 key.shadow.normalBias=.009;
 key.shadow.bias=-.00015;
-key.shadow.radius=2;
+key.shadow.radius=4.5;
 scene.add(key);
-const rim=new T.DirectionalLight(0xd9eeff,2.05);
-rim.position.set(2,2,-4);
-const fill=new T.DirectionalLight(0xfff7f0,exercise==='armcircle'?.64:.79);
-fill.position.set(4,1,2);
+const rim=new T.DirectionalLight(0xd7edff,2.38);
+rim.position.set(1.4,1.85,-4.8);
+const fill=new T.DirectionalLight(0xf2f7ff,exercise==='armcircle'?.54:.63);
+fill.position.set(3,.85,3.2);
 scene.add(rim,fill);
-const floor=new T.Mesh(new T.PlaneGeometry(40,40),new T.ShadowMaterial({color:0x233744,opacity:.125,depthWrite:false}));
+const floor=new T.Mesh(new T.PlaneGeometry(40,40),new T.ShadowMaterial({color:0x243e46,opacity:.064,depthWrite:false}));
 floor.rotation.x=-Math.PI/2;
 floor.position.y=-.003;
 floor.receiveShadow=true;
@@ -153,11 +153,18 @@ function styleAthlete(mesh){
     const line=bell(x/.010)*bell((h-1.27)/.19);
     const abs=bell((x-.042)/.038)*(bell((h-1.243)/.034)+bell((h-1.169)/.033)+.74*bell((h-1.097)/.037));
     p.z+=frontMask*(.013*pec+.0055*abs-.002*line);
-    let shade=frontMask*(.048*pec+.045*abs-.068*line-.049*bell((h-1.295)/.012)*bell((x-.08)/.069));
+    // Broad occlusion in the folds, kept in bind space so it follows the skin.
+    const underPec=bell((h-1.29-.014*bell(x/.055))/.018)*bell((x-.088)/.076);
+    const serratus=bell((x-.133)/.044)*bell((h-1.245)/.104);
+    let shade=frontMask*(.072*pec+.069*abs-.094*line-.136*underPec-.055*serratus);
+    const dorsal=core*(1-T.MathUtils.smoothstep(p.z,-.092,-.026));
+    shade+=dorsal*bell((h-1.31)/.21)*(.067*bell((x-.084)/.058)-.145*bell(x/.021));
+    shade-=.092*arm*bell((h-1.378)/.067)*bell((x-.18)/.053);
+    shade-=.068*calf*bell((h-.365)/.058);
     if(leg>0){
       const quad=bell((h-.644)/.105)*bell((x-.155)/.062)*leg*T.MathUtils.smoothstep(p.z,.034,.085);
       p.z+=.006*quad;
-      shade+=.036*quad;
+      shade+=.075*quad-.08*leg*bell((x-.071)/.05)*bell((h-.72)/.19);
     }
     if(toes>0){
       // Soft separation in the four toe webs, preserving sole height.
@@ -231,7 +238,7 @@ function styleAthlete(mesh){
   g.setAttribute('trunkShape',new T.BufferAttribute(trunk,4));
   g.setAttribute('bodySide',new T.BufferAttribute(sides,2));
   const mat=mesh.material;
-  mat.roughness=raisedArms?.68:.55;
+  mat.roughness=raisedArms?.7:.64;
   mat.customProgramCacheKey=()=>['stepjack','kickclap'].includes(exercise)?'stepjack':raisedArms?'overhead':'base';
   mat.onBeforeCompile=shader=>{
     shader.uniforms.shorten=contraction;
@@ -295,7 +302,7 @@ function styleAthlete(mesh){
     `);
     shader.fragmentShader='varying float contour; varying vec2 surfaceTone; uniform float shorten; varying vec3 fit;\n'+shader.fragmentShader
       .replace('#include <color_fragment>',`#include <color_fragment>
-        diffuseColor.rgb*=1.+.14*contour;
+        diffuseColor.rgb*=1.+.085*contour;
         float muscle=smoothstep(.55,.95,diffuseColor.r-diffuseColor.g);
         float neutral=1.-smoothstep(.35,.72,diffuseColor.r-diffuseColor.g);
         diffuseColor.rgb*=1.+neutral*(surfaceTone.x+surfaceTone.y*vec3(.032,-.018,-.023));
@@ -313,9 +320,15 @@ function styleAthlete(mesh){
         // Blend the deformed surface normal into the smooth skin normal.
         vec3 surface=cross(dFdx(vViewPosition),dFdy(vViewPosition));
         surface*=inversesqrt(max(dot(surface,surface),1.e-20));
-        normal=normalize(mix(normal,surface,.31*clamp(abs(contour),0.,1.)*max(0.,dot(normal,surface))));
+        normal=normalize(mix(normal,surface,.19*clamp(abs(contour),0.,1.)*max(0.,dot(normal,surface))));
       `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-        roughnessFactor=mix(roughnessFactor+.075*surfaceTone.y,.9,fabric);`);
+        roughnessFactor=mix(clamp(roughnessFactor+.06*surfaceTone.y-.06*contour,.56,.78),.9,fabric);
+      `).replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
+        // Warm diffuse bounce on unmarked skin, including the shadow side.
+        float skin=neutral*(1.-fabric)*(1.-heat);
+        float wrap=1.-max(dot(normal,normalize(vViewPosition)),0.);
+        reflectedLight.indirectDiffuse+=skin*diffuseColor.rgb*vec3(.096,.048,.031)*(.36+wrap*wrap);
+        reflectedLight.directSpecular*=mix(1.,.77,skin);`);
   };
 }
 // Feather just the active overlay, preserving the original neutral skin and fault colours.
@@ -342,47 +355,57 @@ function softenOverlay(mesh){
 }
 
 // Fade contact shading with distance from the floor. No additional shadow maps.
+// Project a soft ellipse along each supporting segment. Fade the elevated
+// endpoint independently so a raised heel cannot darken the whole sole.
 const contacts=[];
 function addContacts(bones){
   const plane=new T.PlaneGeometry(1,1);
-  for(const name of ['LeftFoot','RightFoot','LeftToeBase','RightToeBase','LeftHand','RightHand','Hips','Spine2']){
-    const bone=bones[name];
-    if(!bone)continue;
-    const torso=name==='Hips'||name==='Spine2';
+  function patch(start,end,radius,offsetA,offsetB,opacity){
+    const a=bones[start],b=bones[end];
+    if(!a||!b)return;
     const mat=new T.ShaderMaterial({
-      transparent:true,depthWrite:false,uniforms:{strength:{value:0}},
+      transparent:true,depthWrite:false,uniforms:{weight:{value:new T.Vector2()}},
       vertexShader:'varying vec2 v;void main(){v=uv-.5;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader:'varying vec2 v;uniform float strength;void main(){gl_FragColor=vec4(.075,.12,.16,strength*exp(-23.*dot(v,v)));}'
+      fragmentShader:`varying vec2 v;uniform vec2 weight;
+        void main(){
+          float alpha=mix(weight.x,weight.y,smoothstep(-.19,.19,v.y));
+          float d=dot(v,v);
+          gl_FragColor=vec4(.067,.115,.14,alpha*(.39*exp(-22.*d)+.61*exp(-55.*d)));
+        }`
     });
     const shade=new T.Mesh(plane,mat);
+    shade.rotation.order='YXZ';
     shade.rotation.x=-Math.PI/2;
     shade.renderOrder=1;
     scene.add(shade);
-    contacts.push({shade,bone,torso});
-    if(name.endsWith('ToeBase')||name.endsWith('Foot')){
-      const close=shade.clone();
-      close.material=mat.clone();
-      scene.add(close);
-      contacts.push({shade:close,bone,sole:true,toe:name.endsWith('ToeBase')});
-    }
+    contacts.push({shade,a,b,radius,offsetA,offsetB,opacity});
   }
+  for(const side of ['Left','Right']){
+    patch(side+'Foot',side+'ToeBase',.355,.075,.032,.64);
+    patch(side+'Hand',side+'HandMiddle1',.28,.038,.023,.46);
+    patch(side+'ForeArm',side+'Hand',.34,.045,.038,.29);
+    patch(side+'Leg',side+'Leg',.42,.065,.065,.43);
+  }
+  patch('Hips','Spine',.96,.133,.124,.4);
+  patch('Spine1','Spine2',1.08,.135,.134,.36);
+  patch('Head','HeadTop_End',.57,.09,.094,.32);
 }
+const contactA=new T.Vector3(),contactB=new T.Vector3();
 function updateContacts(){
-  for(const {shade,bone,torso,sole,toe} of contacts){
-    bone.getWorldPosition(shade.position);
-    if(sole){
-      const gap=Math.max(0,shade.position.y-(toe?.028:.074));
-      shade.visible=gap<.08;
-      shade.position.y=-.001;
-      shade.scale.setScalar((toe?.245:.22)+gap);
-      shade.material.uniforms.strength.value=.48*Math.exp(-55*gap);
-      continue;
-    }
-    const h=Math.max(0,shade.position.y-(torso ? .12:.055));
-    shade.visible=h<.48;
-    shade.position.y=-.002;
-    shade.scale.setScalar((torso ? .94:.43)+h*1.8);
-    shade.material.uniforms.strength.value=(torso ? .22:.34)*Math.exp(-8*h);
+  for(const {shade,a,b,radius,offsetA,offsetB,opacity} of contacts){
+    a.getWorldPosition(contactA);b.getWorldPosition(contactB);
+    const h1=Math.max(0,contactA.y-offsetA),h2=Math.max(0,contactB.y-offsetB);
+    const gap=Math.min(h1,h2);
+    shade.visible=gap<.39;
+    if(!shade.visible)continue;
+    const dx=contactB.x-contactA.x,dz=contactB.z-contactA.z;
+    shade.position.lerpVectors(contactA,contactB,.5);
+    shade.position.y=-.001;
+    shade.rotation.y=Math.atan2(-dx,-dz);
+    const width=radius+gap*1.62;
+    shade.scale.set(width,width+2.55*Math.hypot(dx,dz),1);
+    const fade=h=>opacity*(.61*Math.exp(-34*h)+.39*Math.exp(-10*h));
+    shade.material.uniforms.weight.value.set(fade(h1),fade(h2));
   }
 }
 
