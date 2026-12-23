@@ -36,10 +36,10 @@ function solveIK(root, target, l1, l2, fc, sgn, flip) {
   const maxR = l1 + l2 - 0.01;
   const minR = Math.abs(l1 - l2) + 0.01;
   const r = Math.min(maxR, Math.max(minR, dist));
-  const base = angOf(d, fc);
+  const base2 = angOf(d, fc);
   const cosA = (l1 * l1 + r * r - l2 * l2) / (2 * l1 * r);
   const A = Math.acos(Math.max(-1, Math.min(1, cosA))) / RAD;
-  const cands = [base + A, base - A].map((ua) => {
+  const cands = [base2 + A, base2 - A].map((ua) => {
     const mid = add(root, dir(ua, fc), l1);
     const la = angOf(sub(add(root, d, r / (dist || 1)), mid), fc);
     return { ua, la, bend: sgn * wrap(la - ua) };
@@ -637,7 +637,7 @@ var DEMO_HAND = {
   dbcalf: "fist",
   dbbridge: "fist"
 };
-var DEMOS = {
+var base = {
   squat: { view: view(108, 170), keys: [STAND, SQUAT], dur: [1100, 850], still: 1 },
   pushup: {
     view: view(90.6),
@@ -1218,10 +1218,214 @@ var DEMOS = {
     still: 1
   }
 };
-for (const [k2, h] of Object.entries(DEMO_HAND)) DEMOS[k2].hand = h;
+for (const [k2, h] of Object.entries(DEMO_HAND)) base[k2].hand = h;
+function variant(source, effortFirst) {
+  const [start, peak] = source.keys;
+  return {
+    ...source,
+    keys: [start, peak, peak],
+    still: 1,
+    dur: effortFirst ? [860, 360, 1350] : [1350, 360, 860]
+  };
+}
+var DEMOS = {
+  ...base,
+  widepush: variant(base.pushup, false),
+  inclinepush: variant(base.pushup, false),
+  declinepush: variant(base.pushup, false),
+  pikepush: variant(base.pushup, false),
+  kneepush: variant(base.pushup, false),
+  bulgarian: variant(base.squat, false),
+  sumosquat: variant(base.squat, false),
+  singlebridge: variant(base.bridge, true),
+  singlecalf: variant(base.squat, true),
+  chinup: variant(base.pullup, true),
+  scappull: variant(base.pullup, true),
+  invertedrow: variant(base.pullup, true)
+};
 
 // src/data/exercises.ts
 var EXERCISES = [
+  {
+    id: "widepush",
+    name: "\u5BEC\u8DDD\u4F0F\u5730\u633A\u8EAB",
+    en: "Wide Push-up",
+    group: "\u4E0A\u80A2",
+    muscles: ["\u80F8\u5927\u808C", "\u4E09\u982D\u808C", "\u524D\u4E09\u89D2\u808C"],
+    difficulty: 2,
+    type: "reps",
+    defaultReps: 10,
+    kcalPerMin: 8,
+    demo: "widepush",
+    quiet: true,
+    steps: ["\u96D9\u638C\u6BD4\u80A9\u5BEC\uFF0C\u8173\u5C16\u652F\u6490", "\u5F4E\u8098\u4E0B\u964D\uFF0C\u80F8\u53E3\u671D\u5730\u9762", "\u80F8\u53E3\u61F8\u7A7A\uFF0C\u96D9\u80A9\u9060\u96E2\u8033\u6735", "\u96D9\u624B\u63A8\u5730\uFF0C\u80F8\u9AD6\u4E00\u8D77\u4E0A\u5347"],
+    tip: "\u638C\u8DDD\u4EE5\u80A9\u8180\u8212\u9069\u4E14\u80FD\u63A7\u5236\u70BA\u6E96\u3002"
+  },
+  {
+    id: "inclinepush",
+    name: "\u4E0A\u659C\u4F0F\u5730\u633A\u8EAB",
+    en: "Incline Push-up",
+    group: "\u4E0A\u80A2",
+    muscles: ["\u80F8\u5927\u808C", "\u4E09\u982D\u808C", "\u524D\u4E09\u89D2\u808C"],
+    difficulty: 1,
+    type: "reps",
+    defaultReps: 12,
+    kcalPerMin: 5,
+    demo: "inclinepush",
+    quiet: true,
+    steps: ["\u96D9\u638C\u6490\u7A69\u56FA\u5B9A\u9AD8\u53F0", "\u8EAB\u9AD4\u4FDD\u6301\u76F4\u7DDA\uFF0C\u624B\u8098\u5411\u5F8C\u5F4E", "\u80F8\u53E3\u9760\u8FD1\u53F0\u7DE3\uFF0C\u8170\u90E8\u4E0D\u4E0B\u6C89", "\u63A8\u96E2\u53F0\u9762\uFF0C\u56DE\u5230\u659C\u6490"],
+    tip: "\u6311\u9078\u7A69\u56FA\u9632\u6ED1\u7684\u5E73\u53F0\uFF0C\u907F\u514D\u4F7F\u7528\u6703\u79FB\u52D5\u7684\u6905\u5B50\u3002"
+  },
+  {
+    id: "declinepush",
+    name: "\u4E0B\u659C\u4F0F\u5730\u633A\u8EAB",
+    en: "Decline Push-up",
+    group: "\u4E0A\u80A2",
+    muscles: ["\u80F8\u5927\u808C", "\u524D\u4E09\u89D2\u808C", "\u4E09\u982D\u808C", "\u8179\u808C"],
+    difficulty: 3,
+    type: "reps",
+    defaultReps: 8,
+    kcalPerMin: 8,
+    demo: "declinepush",
+    quiet: true,
+    steps: ["\u8173\u5C16\u653E\u4E0A\u4F4E\u53F0\uFF0C\u96D9\u624B\u6490\u5730", "\u5C48\u8098\u4E0B\u6C89\uFF0C\u4FDD\u6301\u9838\u90E8\u81EA\u7136", "\u80F8\u53E3\u63A5\u8FD1\u5730\u9762\uFF0C\u8EAB\u9AD4\u4E0D\u584C\u8170", "\u63A8\u5730\u8D77\u8EAB\uFF0C\u80A9\u9AD6\u540C\u6B65\u4E0A\u5347"],
+    tip: "\u4F7F\u7528\u56FA\u5B9A\u4F4E\u53F0\uFF0C\u5148\u5F9E\u8F03\u5C0F\u9AD8\u5EA6\u958B\u59CB\u3002"
+  },
+  {
+    id: "pikepush",
+    name: "\u6D3E\u514B\u4F0F\u5730\u633A\u8EAB",
+    en: "Pike Push-up",
+    group: "\u4E0A\u80A2",
+    muscles: ["\u4E09\u89D2\u808C", "\u4E09\u982D\u808C", "\u8179\u808C"],
+    difficulty: 3,
+    type: "reps",
+    defaultReps: 6,
+    kcalPerMin: 8,
+    demo: "pikepush",
+    quiet: true,
+    steps: ["\u81C0\u90E8\u4E0A\u63D0\uFF0C\u8EAB\u9AD4\u5448\u5012V\u5F62", "\u5F4E\u8098\uFF0C\u982D\u90E8\u5F80\u524D\u4E0B\u65B9\u79FB\u52D5", "\u982D\u90E8\u96E2\u5730\uFF0C\u96D9\u638C\u6301\u7E8C\u652F\u6490", "\u63A8\u958B\u5730\u9762\uFF0C\u81C0\u90E8\u56DE\u5230\u9AD8\u9EDE"],
+    tip: "\u4FDD\u6301\u982D\u90E8\u61F8\u7A7A\uFF0C\u4E0D\u7528\u982D\u9802\u652F\u6490\u8EAB\u9AD4\u3002"
+  },
+  {
+    id: "kneepush",
+    name: "\u8DEA\u59FF\u4F0F\u5730\u633A\u8EAB",
+    en: "Knee Push-up",
+    group: "\u4E0A\u80A2",
+    muscles: ["\u80F8\u5927\u808C", "\u4E09\u982D\u808C", "\u524D\u4E09\u89D2\u808C", "\u8179\u808C"],
+    difficulty: 1,
+    type: "reps",
+    defaultReps: 10,
+    kcalPerMin: 5,
+    demo: "kneepush",
+    quiet: true,
+    steps: ["\u96D9\u819D\u8DEA\u588A\uFF0C\u96D9\u624B\u6490\u5730", "\u80A9\u9AD6\u819D\u5927\u81F4\u6210\u4E00\u76F4\u7DDA", "\u80F8\u53E3\u63A5\u8FD1\u5730\u9762\uFF0C\u81C0\u90E8\u4E0D\u5F8C\u5750", "\u96D9\u624B\u63A8\u5730\uFF0C\u8EC0\u5E79\u4E00\u8D77\u56DE\u5347"],
+    tip: "\u819D\u4E0B\u53EF\u588A\u8EDF\u588A\uFF0C\u4FDD\u6301\u9AA8\u76C6\u7A69\u5B9A\u3002"
+  },
+  {
+    id: "bulgarian",
+    name: "\u4FDD\u52A0\u5229\u4E9E\u5206\u817F\u8E72",
+    en: "Bulgarian Split Squat",
+    group: "\u4E0B\u80A2",
+    muscles: ["\u80A1\u56DB\u982D\u808C", "\u81C0\u5927\u808C", "\u817F\u5F8C\u808C"],
+    difficulty: 3,
+    type: "reps",
+    defaultReps: 8,
+    kcalPerMin: 8,
+    demo: "bulgarian",
+    quiet: true,
+    steps: ["\u5F8C\u8173\u642D\u7A69\u4F4E\u53F0\uFF0C\u524D\u8173\u8E29\u5BE6", "\u524D\u819D\u9806\u8457\u8173\u5C16\u65B9\u5411\u5F4E\u66F2", "\u5F8C\u819D\u63A5\u8FD1\u5730\u9762\uFF0C\u9AA8\u76C6\u4FDD\u6301\u5E73\u7A69", "\u524D\u8173\u63A8\u5730\u7AD9\u8D77\uFF0C\u91CD\u5FC3\u7559\u5728\u524D\u8173"],
+    tip: "\u6BCF\u5074\u5404\u505A\u6307\u5B9A\u6B21\u6578\uFF0C\u63DB\u908A\u6642\u5148\u7AD9\u7A69\u518D\u653E\u5F8C\u8173\u3002"
+  },
+  {
+    id: "sumosquat",
+    name: "\u76F8\u64B2\u6DF1\u8E72",
+    en: "Sumo Squat",
+    group: "\u4E0B\u80A2",
+    muscles: ["\u80A1\u56DB\u982D\u808C", "\u5167\u6536\u808C", "\u81C0\u5927\u808C"],
+    difficulty: 2,
+    type: "reps",
+    defaultReps: 12,
+    kcalPerMin: 7,
+    demo: "sumosquat",
+    quiet: true,
+    steps: ["\u5BEC\u7AD9\uFF0C\u8173\u5C16\u7565\u5411\u5916", "\u81C0\u90E8\u5411\u4E0B\u5750\uFF0C\u96D9\u819D\u9806\u8173\u5C16\u6253\u958B", "\u8173\u8DDF\u8CBC\u5730\uFF0C\u80F8\u53E3\u4FDD\u6301\u62AC\u8D77", "\u96D9\u8173\u63A8\u5730\uFF0C\u4F38\u9AD6\u56DE\u5230\u7AD9\u59FF"],
+    tip: "\u7AD9\u8DDD\u4F9D\u9AD6\u90E8\u6D3B\u52D5\u7BC4\u570D\u8ABF\u6574\uFF0C\u4E0D\u5F37\u8FEB\u4E0B\u8E72\u6DF1\u5EA6\u3002"
+  },
+  {
+    id: "singlebridge",
+    name: "\u55AE\u8173\u81C0\u6A4B",
+    en: "Single-leg Glute Bridge",
+    group: "\u4E0B\u80A2",
+    muscles: ["\u81C0\u5927\u808C", "\u817F\u5F8C\u808C", "\u8179\u808C"],
+    difficulty: 2,
+    type: "reps",
+    defaultReps: 10,
+    kcalPerMin: 6,
+    demo: "singlebridge",
+    quiet: true,
+    steps: ["\u4EF0\u8EBA\uFF0C\u4E00\u8173\u8E29\u7A69\uFF0C\u53E6\u817F\u62AC\u8D77", "\u652F\u6490\u8173\u63A8\u5730\uFF0C\u62AC\u8D77\u81C0\u90E8", "\u80A9\u9AD6\u819D\u6210\u4E00\u76F4\u7DDA\uFF0C\u9AA8\u76C6\u4E0D\u6B6A\u659C", "\u7DE9\u6162\u653E\u4F4E\u81C0\u90E8\uFF0C\u62AC\u817F\u7DAD\u6301\u7A69\u5B9A"],
+    tip: "\u6BCF\u5074\u5404\u505A\u6307\u5B9A\u6B21\u6578\uFF0C\u907F\u514D\u7528\u8170\u90E8\u904E\u5EA6\u5F8C\u4EF0\u3002"
+  },
+  {
+    id: "singlecalf",
+    name: "\u55AE\u8173\u63D0\u8E35",
+    en: "Single-leg Calf Raise",
+    group: "\u4E0B\u80A2",
+    muscles: ["\u5C0F\u817F", "\u81C0\u5927\u808C"],
+    difficulty: 2,
+    type: "reps",
+    defaultReps: 12,
+    kcalPerMin: 5,
+    demo: "singlecalf",
+    quiet: true,
+    steps: ["\u55AE\u8173\u7AD9\u7A69\uFF0C\u53E6\u4E00\u8173\u96E2\u5730", "\u524D\u8173\u638C\u8E29\u5730\uFF0C\u62AC\u8D77\u8173\u8DDF", "\u9802\u7AEF\u7A0D\u505C\uFF0C\u8173\u8E1D\u4E0D\u5411\u5916\u7FFB", "\u63A7\u5236\u8173\u8DDF\u7DE9\u7DE9\u4E0B\u964D"],
+    tip: "\u6BCF\u5074\u5404\u505A\u6307\u5B9A\u6B21\u6578\uFF0C\u9700\u8981\u6642\u53EF\u6276\u56FA\u5B9A\u652F\u6490\u7269\u3002"
+  },
+  {
+    id: "chinup",
+    name: "\u53CD\u624B\u5F15\u9AD4\u5411\u4E0A",
+    en: "Chin-up",
+    group: "\u4E0A\u80A2",
+    muscles: ["\u80CC\u95CA\u808C", "\u4E8C\u982D\u808C", "\u524D\u81C2", "\u8179\u808C"],
+    difficulty: 3,
+    type: "reps",
+    defaultReps: 5,
+    kcalPerMin: 9,
+    demo: "chinup",
+    quiet: true,
+    steps: ["\u638C\u5FC3\u671D\u5411\u81EA\u5DF1\uFF0C\u96D9\u624B\u7D04\u80A9\u5BEC", "\u80A9\u8180\u4E0B\u6C89\uFF0C\u624B\u8098\u5411\u4E0B\u62C9", "\u4E0B\u5DF4\u9AD8\u904E\u69D3\uFF0C\u907F\u514D\u4EF0\u982D\u786C\u6E4A", "\u63A7\u5236\u4E0B\u964D\uFF0C\u624B\u81C2\u9010\u6F38\u4F38\u9577"],
+    tip: "\u4F7F\u7528\u56FA\u5B9A\u55AE\u69D3\uFF0C\u907F\u514D\u64FA\u817F\u501F\u529B\u3002"
+  },
+  {
+    id: "scappull",
+    name: "\u80A9\u80DB\u5F15\u9AD4\u5411\u4E0A",
+    en: "Scapular Pull-up",
+    group: "\u4E0A\u80A2",
+    muscles: ["\u659C\u65B9\u808C", "\u80CC\u95CA\u808C", "\u524D\u81C2"],
+    difficulty: 2,
+    type: "reps",
+    defaultReps: 8,
+    kcalPerMin: 5,
+    demo: "scappull",
+    quiet: true,
+    steps: ["\u6B63\u63E1\u61F8\u5782\uFF0C\u624B\u81C2\u4F38\u9577", "\u80A9\u80DB\u4E0B\u6C89\uFF0C\u8EAB\u9AD4\u5FAE\u5FAE\u4E0A\u5347", "\u80A9\u8180\u9060\u96E2\u8033\u6735\uFF0C\u624B\u8098\u4FDD\u6301\u4F38\u5C55", "\u7DE9\u6162\u56DE\u5230\u81EA\u7136\u61F8\u5782"],
+    tip: "\u523B\u610F\u4FDD\u6301\u5C0F\u5E45\u5EA6\uFF0C\u907F\u514D\u5F4E\u624B\u8098\u8B8A\u6210\u5B8C\u6574\u5F15\u9AD4\u3002"
+  },
+  {
+    id: "invertedrow",
+    name: "\u53CD\u5411\u5212\u8239",
+    en: "Inverted Row",
+    group: "\u4E0A\u80A2",
+    muscles: ["\u80CC\u95CA\u808C", "\u5F8C\u4E09\u89D2\u808C", "\u4E8C\u982D\u808C", "\u659C\u65B9\u808C"],
+    difficulty: 2,
+    type: "reps",
+    defaultReps: 8,
+    kcalPerMin: 7,
+    demo: "invertedrow",
+    quiet: true,
+    steps: ["\u6B63\u63E1\u4F4E\u69D3\uFF0C\u8173\u8DDF\u8457\u5730", "\u80A9\u80DB\u5411\u5F8C\u6536\uFF0C\u624B\u8098\u671D\u8EAB\u5F8C\u62C9", "\u80F8\u53E3\u9760\u8FD1\u69D3\uFF0C\u80A9\u9AD6\u7DAD\u6301\u4E00\u76F4\u7DDA", "\u6162\u6162\u4F38\u76F4\u624B\u81C2\uFF0C\u81C0\u90E8\u4FDD\u6301\u96E2\u5730"],
+    tip: "\u53EA\u4F7F\u7528\u80FD\u627F\u53D7\u9AD4\u91CD\u7684\u56FA\u5B9A\u4F4E\u69D3\u3002"
+  },
   {
     id: "pushup",
     name: "\u4F0F\u5730\u633A\u8EAB",
@@ -1967,6 +2171,18 @@ var MUSCLE_LABEL = {
   calves: "\u5C0F\u817F"
 };
 var TARGETS = {
+  widepush: { p: ["chest"], s: ["triceps", "frontDelt"] },
+  inclinepush: { p: ["chest"], s: ["triceps", "frontDelt"] },
+  declinepush: { p: ["chest", "frontDelt"], s: ["triceps", "abs"] },
+  pikepush: { p: ["delts", "triceps"], s: ["abs"] },
+  kneepush: { p: ["chest", "triceps"], s: ["frontDelt", "abs"] },
+  bulgarian: { p: ["quads", "glutes"], s: ["hamstrings"] },
+  sumosquat: { p: ["quads", "adductors"], s: ["glutes"] },
+  singlebridge: { p: ["glutes"], s: ["hamstrings", "abs"] },
+  singlecalf: { p: ["calves"], s: ["glutes"] },
+  chinup: { p: ["lats", "biceps"], s: ["forearm", "abs"] },
+  scappull: { p: ["traps", "lats"], s: ["forearm"] },
+  invertedrow: { p: ["lats", "rearDelt"], s: ["biceps", "traps"] },
   pushup: { p: ["chest", "triceps", "frontDelt"], s: ["abs"] },
   diamond: { p: ["triceps", "chest"], s: ["frontDelt", "abs"] },
   squat: { p: ["quads", "glutes"], s: ["hamstrings"] },
@@ -2024,7 +2240,7 @@ var targetLabels = (t) => ({
 });
 
 // src/components/figure/coaching.ts
-var EFFORT_FIRST = /* @__PURE__ */ new Set(["dbrow", "dbfloorpress", "dbpress", "dblateral", "dbcurl", "dbcalf", "dbbridge", "bridge", "situp", "crunch", "superman", "pullup"]);
+var EFFORT_FIRST = /* @__PURE__ */ new Set(["singlebridge", "singlecalf", "chinup", "scappull", "invertedrow", "dbrow", "dbfloorpress", "dbpress", "dblateral", "dbcurl", "dbcalf", "dbbridge", "bridge", "situp", "crunch", "superman", "pullup"]);
 var DEPTH_CURVE = Object.fromEntries(["squat", "pushup", "lunge"].map((k2) => [k2, [
   { a: 0.08, b: 0.56, k: "ecc" },
   { a: 0.56, b: 0.64, k: "hold" },
