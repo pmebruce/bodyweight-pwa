@@ -74,7 +74,7 @@ for(const [names,spec] of groups)for(const name of names.split(' ')){
       const bend=Math.atan2(thigh.clone().cross(shin).dot(hinge),thigh.dot(shin));
       assert(bend>=-.035,name+' reversed '+side+' knee at '+i);
       if(name==='pullup'){
-        assert(knee.z-ankle.z>.15 && bend>.35 && bend<.9,'Keep heels behind bent knees');
+        assert(knee.z-ankle.z>.15 && bend>.35 && bend<1.08,'Keep heels behind bent knees');
         assert(ankle.y>.15,'Hanging feet must clear floor');
       }
     }
@@ -96,6 +96,16 @@ for(const [names,spec] of groups)for(const name of names.split(' ')){
       const [a,b]=tests.shift().split('-'),min=Number(tests.shift());
       const excursion=range(f=>at(f,a)-(b?at(f,b):0));
       assert(excursion>=min,name+' '+a+' excursion '+excursion+' < '+min);
+    }
+  }
+  if(name==='pullup'){
+    fixed('LeftHand');fixed('RightHand');
+    const angle=(f,a,b,c)=>f[b].clone().sub(f[a]).angleTo(f[c].clone().sub(f[b]));
+    assert(angle(frames[0],'LeftArm','LeftForeArm','LeftHand')<.4,'Elbows should extend in hang');
+    assert(range(f=>angle(f,'LeftUpLeg','LeftLeg','LeftFoot'))>.15,'Rigid legs');
+    assert(range(f=>f.Hips.y)>.5 && frames[22].Head.y>2.17,'Incomplete pull-up');
+    for(const f of frames){
+      if(f.Head.y>1.91)assert(f.Head.z<-.15,'Face intersects bar path');
     }
   }
   if(name==='climber'){fixed('LeftHand');fixed('RightHand');fixed('Hips');}

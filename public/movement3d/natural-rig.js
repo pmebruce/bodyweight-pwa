@@ -252,8 +252,6 @@ export function createNaturalRig(model){
         const palm=handGuides()[h.side];orientSegment(h.side+'ForeArm',h.side+'Hand',fore,palm);orientSegment(h.side+'Hand',h.side+'HandMiddle1',fore,palm);
         const neutral=h.end.getWorldQuaternion(new T.Quaternion());orientSegment(h.side+'Hand',h.side+'HandMiddle1',V(0,0,1),V(0,-1,0));
         const flat=h.end.getWorldQuaternion(new T.Quaternion());rotateWorld(h.end,neutral.slerp(flat,contact));
-      }else if(exercise==='pullup'){
-        orientSegment(h.side+'ForeArm',h.side+'Hand',fore,V(0,0,1));orientSegment(h.side+'Hand',h.side+'HandMiddle1',V(0,1,0),V(0,0,1));closeFist(h,V(0,0,1));
       }else{
         const hipHand=exercise==='sideleg';
         const palm=exercise==='skihop'?V(-h.s,-.22,0):hipHand?V(-h.s,0,0):l.hand==='fist'?V(-h.s,0,.15).normalize():handGuides()[h.side];
@@ -474,7 +472,39 @@ export function createNaturalRig(model){
     }
     chestHandsTogether(V(0,Math.cos(pitch*.54),Math.sin(pitch*.54)));
   }
+  function pullUp(t){
+    // Keep the bar fixed. Shoulder depression leads elbow flexion, then
+    // the chest approaches the bar only once the face has cleared it.
+    const [,hold]=MOTIONS.pullup.phases,ss=T.MathUtils.smoothstep;
+    const u=t<hold.a?t/hold.a:t>hold.b?(1-t)/(1-hold.b):1;
+    const set=ss(u,0,.43),pull=ss(u,.09,1),reach=ss(pull,.68,1);
+    const back=ss(pull,0,.46);
+    const y=.939+.069*set+.505*pull;
+    rootAt(V(0,y,-.057-.102*back+.014*reach),V(0,1,0));
+    spinePitch(-.038-.146*back+.062*reach,-.12-.09*back+.17*reach);
+    for(const h of hands){
+      const {side,s}=h;
+      collarMove(h,.35-.21*set-.19*pull,.08-.14*pull);
+      h.target.set(s*.29,1.989,-.02);
+      solve(h,h.target,V(s*(.72-.35*pull),-.92*pull,-.43),side+'Arm',side+'ForeArm',side+'Hand');
+      resetDigits(h);
+      const fore=world(h.end).sub(world(h.lower)).normalize(),palm=V(0,0,1);
+      orientSegment(side+'ForeArm',side+'Hand',fore,palm);
+      orientSegment(side+'Hand',side+'HandMiddle1',V(0,1,0),palm);
+      closeFist(h,palm);
+    }
+    // Allow a small passive change in knee flexion with no leg kick.
+    const follow=ss(u,.18,1),thigh=.128+.078*back,shin=.89-.284*follow;
+    for(const leg of feet){
+      const {side,s}=leg;
+      aim(side+'UpLeg',side+'Leg',V(-s*.042,-Math.cos(thigh),Math.sin(thigh)));
+      aim(side+'Leg',side+'Foot',V(-s*.052,-Math.cos(shin),-Math.sin(shin)));
+      rotateWorld(leg.foot,new T.Quaternion().setFromAxisAngle(V(1,0,0),shin+.036).multiply(leg.footQ));
+      leg.target.copy(world(leg.foot));
+    }
+  }
   function retarget(t){
+    if(exercise==='pullup'){pullUp(t);return;}
     if(exercise==='sidelunge'){lateralLunge(t);return;}
     if(exercise==='situp'||exercise==='crunch'){floorCurl(t);return;}
     if(!motionCache.has(exercise))motionCache.set(exercise,createMotion(exercise));
@@ -493,7 +523,6 @@ export function createNaturalRig(model){
         root.y-=.009*Math.cos(phase)**4;
       }
     }
-    if(exercise==='pullup')root.y=1.08+(root.y-.9486)*.55;
     rootAt(root,up);torso(up,headUp);
     if(exercise==='bicycle'){
       // The near knee leads at t=0. Keep the pelvis planted and let the
@@ -519,20 +548,9 @@ export function createNaturalRig(model){
       spinePitch(0,0);
       for(const h of hands)collarMove(h,.415,.02);
     }
-    if(exercise==='pullup'){
-      // A foreshortened shin in the front view has two possible depths.
-      // Keep the knees slightly forward and the heels behind them throughout.
-      for(const leg of feet){
-        const {side,s}=leg;
-        aim(side+'UpLeg',side+'Leg',V(-s*.045,-1,.105));
-        aim(side+'Leg',side+'Foot',V(-s*.045,-Math.cos(.52),-Math.sin(.52)));
-        rotateWorld(leg.foot,new T.Quaternion().setFromAxisAngle(V(1,0,0),.79).multiply(leg.footQ));
-        leg.target.copy(world(leg.foot));
-      }
-    }
     const pelvisFrame=bones.Hips.getWorldQuaternion(new T.Quaternion()).multiply(rest.get(bones.Hips).wq.clone().invert());
     for(const [name,side] of [['N','Left'],['F','Right']])for(const [kind,a,b,c,source1,source2] of [['arm','Arm','ForeArm','Hand',20,16],['leg','UpLeg','Leg','Foot',26.5,26]]){
-      if(kind==='leg'&&(exercise==='pullup'||contactSteps.has(exercise)))continue;
+      if(kind==='leg'&&contactSteps.has(exercise))continue;
       if(exercise==='dbfloorpress'&&kind==='arm')continue;
       const l=f[kind+name],u=[l.mid[0]-l.root[0],l.mid[1]-l.root[1]],v=[l.end[0]-l.mid[0],l.end[1]-l.mid[1]];
       let zm=l.zm,ze=l.ze-l.zm;
@@ -563,7 +581,7 @@ export function createNaturalRig(model){
     if(exercise==='dbbridge')sharedGrip();
     // Keep the full skin above the floor, then restore planted support targets.
     raiseAboveFloor(root,up);
-    if(exercise!=='pullup')for(const foot of feet){const l=f['leg'+(foot.side==='Left'?'N':'F')],height=(128-l.end[1])*pointScale;const planted=height<.13||(height<.25&&l.ea<65&&l.ea>0);if(!planted)continue;
+    for(const foot of feet){const l=f['leg'+(foot.side==='Left'?'N':'F')],height=(128-l.end[1])*pointScale;const planted=height<.13||(height<.25&&l.ea<65&&l.ea>0);if(!planted)continue;
       const toe=f.front?l.toe:T.MathUtils.clamp((90-l.ea)/75,0,1),ankleY=.074+.145*toe;
       const target=f.front?V((l.end[0]-100)*pointScale+foot.s*.035*f.pFwd[0],ankleY,l.ze*pointScale):V(foot.s*.12,ankleY,(l.end[0]-100)*pointScale);
       const pole=direction(f,[l.mid[0]-l.root[0],l.mid[1]-l.root[1]],l.zm).normalize();solve(foot,target,pole,foot.side+'UpLeg',foot.side+'Leg',foot.side+'Foot');foot.target.copy(target);
@@ -573,8 +591,11 @@ export function createNaturalRig(model){
       for(const foot of feet){solve(foot,foot.target,V(0,0,1),foot.side+'UpLeg',foot.side+'Leg',foot.side+'Foot');rotateWorld(foot.foot,foot.footQ);}
     }
     for(const h of hands){const l=f['arm'+(h.side==='Left'?'N':'F')],height=(128-l.end[1])*pointScale;if(height>.065||MOTIONS[exercise].prop)continue;h.target.copy(f.front?V((l.end[0]-100)*pointScale,.078,l.ze*pointScale):V(h.s*.24,.078,(l.end[0]-100)*pointScale));solve(h,h.target,V(h.s*.45,0,-1),h.side+'Arm',h.side+'ForeArm',h.side+'Hand');orientSegment(h.side+'Hand',h.side+'HandMiddle1',V(0,0,1),V(0,-1,0));}
-    if(exercise==='pullup'||exercise==='dips'){
-      for(const h of hands){const l=f['arm'+(h.side==='Left'?'N':'F')];h.target.copy(f.front?V((l.end[0]-100)*pointScale,(128-l.end[1])*pointScale,0):V(h.s*.21,(128-l.end[1])*pointScale+.025,(l.end[0]-100)*pointScale));if(exercise==='pullup'){h.target.set(h.s*.29,1.989,-.02);}else{h.target.set(h.s*.215,.602,-.495);}solve(h,h.target,exercise==='pullup'?V(h.s,0,-.3):V(h.s*.2,0,-1),h.side+'Arm',h.side+'ForeArm',h.side+'Hand');}
+    if(exercise==='dips'){
+      for(const h of hands){
+        h.target.set(h.s*.215,.602,-.495);
+        solve(h,h.target,V(h.s*.2,0,-1),h.side+'Arm',h.side+'ForeArm',h.side+'Hand');
+      }
     }
     if(exercise==='dbfloorpress')floorPress(t);
     else if(exercise==='bridge'){

@@ -579,6 +579,13 @@ function paintLesson(){
 }
 
 const prop=createProps(exercise);scene.add(prop);
+// Keep the actual grip bar opaque. Fade just the foreground upright when
+// it crosses the body in profile, including during free camera rotation.
+const uprights=exercise==='pullup'?prop.children.filter(o=>o.geometry.parameters.height>2):[];
+for(const post of uprights){
+  post.material=post.material.clone();
+  post.material.transparent=true;
+}
 const presets=cameraPresets(exercise),boundsCache=new Map();
 // Standard views keep vertical page scrolling. A horizontal drag or the
 // fourth button unlocks both axes; a preset always restores the original fit.
@@ -692,6 +699,14 @@ function view(){
   if(teaching&&focus&&rig){
     target.copy(limb(nearSide())[1]);
     distance=Math.max(.72/(.63*usable),.72/(.63*camera.aspect))+.15;
+  }
+  for(const post of uprights){
+    const near=post.position.x*Math.sin(yaw)>0;
+    const across=Math.abs(post.position.x)*Math.cos(yaw);
+    const fade=T.MathUtils.smoothstep(across,-.24,-.045)
+      *(1-T.MathUtils.smoothstep(across,.38,.58));
+    post.material.opacity=near?1-.9*fade:1;
+    post.material.depthWrite=post.material.opacity===1;
   }
   camera.position.copy(target).add(new T.Vector3(Math.sin(yaw)*Math.cos(pitch)*distance,Math.sin(pitch)*distance,Math.cos(yaw)*Math.cos(pitch)*distance));camera.lookAt(target);
   document.querySelectorAll('[data-angle]').forEach(b=>{b.textContent=presets[b.dataset.angle].label;b.setAttribute('aria-pressed',String(!orbit&&b.dataset.angle===angle));});
