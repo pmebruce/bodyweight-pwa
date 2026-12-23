@@ -62,6 +62,22 @@ for(const [names,spec] of groups)for(const name of names.split(' ')){
   rig.setExercise(name);
   const frames=Array.from({length:48},(_,i)=>{
     rig.pose(i/48);
+    // Measure the signed bend in the thigh's frame, even for prone and
+    // supine poses. A length check cannot detect a mirrored shin.
+    for(const {side,upper,lower,foot} of rig.feet){
+      const knee=position(lower),ankle=position(foot);
+      const thigh=knee.clone().sub(position(upper)).normalize();
+      const shin=ankle.clone().sub(knee).normalize();
+      const frame=upper.getWorldQuaternion(new T.Quaternion())
+        .multiply(rig.rest.get(upper).wq.clone().invert());
+      const hinge=new T.Vector3(1,0,0).applyQuaternion(frame);
+      const bend=Math.atan2(thigh.clone().cross(shin).dot(hinge),thigh.dot(shin));
+      assert(bend>=-.035,name+' reversed '+side+' knee at '+i);
+      if(name==='pullup'){
+        assert(knee.z-ankle.z>.15 && bend>.35 && bend<.9,'Keep heels behind bent knees');
+        assert(ankle.y>.15,'Hanging feet must clear floor');
+      }
+    }
     return Object.fromEntries(Object.entries(rig.bones).map(([k,v])=>[k,position(v)]));
   });
   const range=fn=>{

@@ -519,9 +519,20 @@ export function createNaturalRig(model){
       spinePitch(0,0);
       for(const h of hands)collarMove(h,.415,.02);
     }
+    if(exercise==='pullup'){
+      // A foreshortened shin in the front view has two possible depths.
+      // Keep the knees slightly forward and the heels behind them throughout.
+      for(const leg of feet){
+        const {side,s}=leg;
+        aim(side+'UpLeg',side+'Leg',V(-s*.045,-1,.105));
+        aim(side+'Leg',side+'Foot',V(-s*.045,-Math.cos(.52),-Math.sin(.52)));
+        rotateWorld(leg.foot,new T.Quaternion().setFromAxisAngle(V(1,0,0),.79).multiply(leg.footQ));
+        leg.target.copy(world(leg.foot));
+      }
+    }
     const pelvisFrame=bones.Hips.getWorldQuaternion(new T.Quaternion()).multiply(rest.get(bones.Hips).wq.clone().invert());
     for(const [name,side] of [['N','Left'],['F','Right']])for(const [kind,a,b,c,source1,source2] of [['arm','Arm','ForeArm','Hand',20,16],['leg','UpLeg','Leg','Foot',26.5,26]]){
-      if(kind==='leg'&&contactSteps.has(exercise))continue;
+      if(kind==='leg'&&(exercise==='pullup'||contactSteps.has(exercise)))continue;
       if(exercise==='dbfloorpress'&&kind==='arm')continue;
       const l=f[kind+name],u=[l.mid[0]-l.root[0],l.mid[1]-l.root[1]],v=[l.end[0]-l.mid[0],l.end[1]-l.mid[1]];
       let zm=l.zm,ze=l.ze-l.zm;
@@ -552,7 +563,7 @@ export function createNaturalRig(model){
     if(exercise==='dbbridge')sharedGrip();
     // Keep the full skin above the floor, then restore planted support targets.
     raiseAboveFloor(root,up);
-    for(const foot of feet){const l=f['leg'+(foot.side==='Left'?'N':'F')],height=(128-l.end[1])*pointScale;const planted=height<.13||(height<.25&&l.ea<65&&l.ea>0);if(!planted)continue;
+    if(exercise!=='pullup')for(const foot of feet){const l=f['leg'+(foot.side==='Left'?'N':'F')],height=(128-l.end[1])*pointScale;const planted=height<.13||(height<.25&&l.ea<65&&l.ea>0);if(!planted)continue;
       const toe=f.front?l.toe:T.MathUtils.clamp((90-l.ea)/75,0,1),ankleY=.074+.145*toe;
       const target=f.front?V((l.end[0]-100)*pointScale+foot.s*.035*f.pFwd[0],ankleY,l.ze*pointScale):V(foot.s*.12,ankleY,(l.end[0]-100)*pointScale);
       const pole=direction(f,[l.mid[0]-l.root[0],l.mid[1]-l.root[1]],l.zm).normalize();solve(foot,target,pole,foot.side+'UpLeg',foot.side+'Leg',foot.side+'Foot');foot.target.copy(target);
