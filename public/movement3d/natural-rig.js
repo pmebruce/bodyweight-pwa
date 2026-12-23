@@ -457,6 +457,18 @@ export function createNaturalRig(model){
     }
     if(exercise==='pullup')root.y=1.08+(root.y-.9486)*.55;
     rootAt(root,up);torso(up,headUp);
+    if(exercise==='bicycle'){
+      // The near knee leads at t=0. Keep the pelvis planted and let the
+      // upper back carry the neck and arms through each diagonal reach.
+      const reach=Math.cos(2*Math.PI*t),curl=.04+.21*reach*reach;
+      const axis=up.clone().normalize();
+      for(const [bone,share] of [[bones.Spine,.12],[bones.Spine1,.38],[bones.Spine2,.5]]){
+        const bend=new T.Quaternion().setFromAxisAngle(V(1,0,0),curl*share);
+        axis.applyQuaternion(bend);
+        const turn=new T.Quaternion().setFromAxisAngle(axis,.60*reach*share);
+        rotateWorld(bone,turn.multiply(bend).multiply(bone.getWorldQuaternion(new T.Quaternion())));
+      }
+    }
     if(exercise==='dbrow'){
       const tilt=Math.atan2(up.z,up.y);
       spinePitch(tilt,tilt*.91);
