@@ -240,7 +240,6 @@ export function createNaturalRig(model){
     if(['punch','uppercut','steptouch','crunch','situp'].includes(exercise))return;
     if(['bicycle','sidecrunch'].includes(exercise)){handsBesideHead();return;}
     if(exercise==='kickclap'){kickClap(t);return;}
-    if(exercise==='sidelunge'){chestHandsTogether(direction(f,f.axis));return;}
     if(exercise==='dbtricep'){overheadExtension(t);return;}
     if(['dbgoblet','dbbridge'].includes(exercise)){sharedGrip();return;}
     for(const h of hands){
@@ -396,11 +395,28 @@ export function createNaturalRig(model){
   }
   // Roll from the upper trunk first. The seat, not the ankles, sets pelvis
   // height. Keep the pelvis behind the rib cage as the thighs approach it.
+  // Distribute thoracic motion without rotating the pelvis. Apply before
+  // solving arm targets, keeping weight-bearing wrists in world space.
+  function chestDrive(up,pitch,yaw,keepGaze=0){
+    const axis=up.clone().normalize();
+    for(const [bone,share] of [[bones.Spine,.12],[bones.Spine1,.38],[bones.Spine2,.5]]){
+      const bend=new T.Quaternion().setFromAxisAngle(V(1,0,0),pitch*share);
+      axis.applyQuaternion(bend);
+      const turn=new T.Quaternion().setFromAxisAngle(axis,yaw*share);
+      rotateWorld(bone,turn.multiply(bend).multiply(bone.getWorldQuaternion(new T.Quaternion())));
+    }
+    if(keepGaze){
+      const counter=new T.Quaternion().setFromAxisAngle(axis,-yaw*keepGaze);
+      rotateWorld(bones.Neck,counter.multiply(bones.Neck.getWorldQuaternion(new T.Quaternion())));
+    }
+  }
   function floorCurl(t){
     const full=exercise==='situp',peak=MOTIONS[exercise].phases[0].b;
     const u=t<peak?t/peak:(1-t)/(1-peak);
     const smooth=T.MathUtils.smoothstep;
-    const curl=smooth(u,0,full?.76:1),rise=full?smooth(u,.14,1):0;
+    // Upper back starts first on the way up and settles last on return.
+    const upper=smooth(u,0,full?.68:.90);
+    const curl=smooth(u,.055,full?.76:1),rise=full?smooth(u,.14,1):0;
     // Uncurl the upper spine near the top. The remaining rotation comes
     // from the hips, keeping space between the rib cage and the thighs.
     const settle=smooth(u,.48,1)*rise;
@@ -412,10 +428,10 @@ export function createNaturalRig(model){
     const turn=(key,a)=>rotateWorld(bones[key],frame(a).multiply(rest.get(bones[key]).wq));
     turn('Spine',pelvis+.09*curl+.04*rise-.024*settle);
     turn('Spine1',pelvis+.19*curl+.08*rise-.074*settle);
-    const chest=pelvis-.025+.41*curl+.14*rise-.16*settle;
+    const chest=pelvis-.025+.41*upper+.14*rise-.16*settle;
     turn('Spine2',chest);
     const tuck=full?faultAmt*curl:0;
-    turn('Neck',chest-.267+.15*curl-.11*rise+.33*tuck);
+    turn('Neck',chest-.267+.15*upper-.11*rise+.33*tuck);
     turn('Head',chest-.12+.36*curl-.10*rise+.68*tuck);
     crossedChestArms(pitch(chest+.11));
     function plant(){
@@ -437,7 +453,29 @@ export function createNaturalRig(model){
     rootAt(root,up);
     plant();
   }
+  function lateralLunge(t){
+    // Keep both soles fixed. Limit hip height by the reach of the long leg,
+    // then guide the loaded knee forward in the direction of the toes.
+    const wave=Math.sin(2*Math.PI*t),load=wave*wave;
+    const root=V(.327*wave*load,.95,-.043-.165*load);
+    const vertical=V(0,1,0),pitch=.035+.42*load;
+    rootAt(root,vertical);
+    for(const f of feet){
+      f.target.set(f.s*.52,.074,-.048);
+      const hip=world(f.upper),length=f.L1+f.L2-.006;
+      const dy=Math.sqrt(length**2-(hip.x-f.target.x)**2-(hip.z-f.target.z)**2);
+      root.y=Math.min(root.y,f.target.y+dy-(hip.y-.95));
+    }
+    rootAt(root,vertical);
+    spinePitch(pitch,.13*load);
+    for(const f of feet){
+      solve(f,f.target,V(f.s*.20,0,1),f.side+'UpLeg',f.side+'Leg',f.side+'Foot');
+      rotateWorld(f.foot,new T.Quaternion().setFromAxisAngle(vertical,f.s*.20).multiply(f.footQ));
+    }
+    chestHandsTogether(V(0,Math.cos(pitch*.54),Math.sin(pitch*.54)));
+  }
   function retarget(t){
+    if(exercise==='sidelunge'){lateralLunge(t);return;}
     if(exercise==='situp'||exercise==='crunch'){floorCurl(t);return;}
     if(!motionCache.has(exercise))motionCache.set(exercise,createMotion(exercise));
     const f=motionCache.get(exercise).at(t),up=direction(f,f.axis),headUp=direction(f,[Math.sin(f.headA*rad),Math.cos(f.headA*rad)]);
@@ -461,13 +499,11 @@ export function createNaturalRig(model){
       // The near knee leads at t=0. Keep the pelvis planted and let the
       // upper back carry the neck and arms through each diagonal reach.
       const reach=Math.cos(2*Math.PI*t),curl=.04+.21*reach*reach;
-      const axis=up.clone().normalize();
-      for(const [bone,share] of [[bones.Spine,.12],[bones.Spine1,.38],[bones.Spine2,.5]]){
-        const bend=new T.Quaternion().setFromAxisAngle(V(1,0,0),curl*share);
-        axis.applyQuaternion(bend);
-        const turn=new T.Quaternion().setFromAxisAngle(axis,.60*reach*share);
-        rotateWorld(bone,turn.multiply(bend).multiply(bone.getWorldQuaternion(new T.Quaternion())));
-      }
+      chestDrive(up,curl,.60*reach);
+    }
+    if(exercise==='march'||exercise==='highknees'){
+      const fast=exercise==='highknees',drive=Math.sin(2*Math.PI*t);
+      chestDrive(up,(fast?.043:.021)*drive**2,(fast?.151:.105)*drive,.82);
     }
     if(exercise==='dbrow'){
       const tilt=Math.atan2(up.z,up.y);
@@ -765,6 +801,11 @@ export function createNaturalRig(model){
     for(const h of hands){
       const pull=Math.max(0,h.s*Math.sin(2*Math.PI*t))**2;
       const start=world(h.upper).add(V(h.s*.035,0,0));
+      if(pull){
+        const collar=bones[h.side+'Shoulder'];
+        const retract=new T.Quaternion().setFromAxisAngle(V(0,0,1),h.s*.135*pull);
+        rotateWorld(collar,retract.multiply(collar.getWorldQuaternion(new T.Quaternion())));
+      }
       start.y=wrist;
       const end=world(h.upper).add(V(h.s*.093,-.094,-.29));
       h.target.copy(start.lerp(end,pull));
@@ -802,6 +843,8 @@ export function createNaturalRig(model){
     const z=lunge?((reverse?-.48:.45)*step+.13*low*faultAmt):0;
     const y=lunge? .946-.139*step-.274*low:butt? .932+.019*arc:.945-.009*balance;
     rootAt(V(x,y,z),V(0,1,0));torso(up,up);
+    if(butt)chestDrive(up,.034*arc,-.105*s*arc,.8);
+    if(lunge)chestDrive(up,.059*low,.047*s*step,.8);
     for(const f of feet){
       const main=f.s===s,heel=lunge&&!main?step:0;
       const fwd=lunge&&(reverse?!main:main)?step:0;
@@ -895,6 +938,12 @@ export function createNaturalRig(model){
     }
     for(const h of hands){
       const reach=h.s===side?k:0;
+      // Only the free shoulder follows the reach. The other palm stays fixed.
+      if(reach){
+        const collar=bones[h.side+'Shoulder'];
+        const glide=new T.Quaternion().setFromAxisAngle(V(0,1,0),-h.s*.142*reach);
+        rotateWorld(collar,glide.multiply(collar.getWorldQuaternion(new T.Quaternion())));
+      }
       const a=reach*1.61,fore=V(0,-Math.cos(a+.064),Math.sin(a+.064));
       aim(h.side+'Arm',h.side+'ForeArm',V(h.s*.025,-Math.cos(a-.064),Math.sin(a-.064)));
       orientSegment(h.side+'ForeArm',h.side+'Hand',fore,V(0,-Math.sin(a+.064),-Math.cos(a+.064)));
@@ -927,6 +976,10 @@ export function createNaturalRig(model){
     if(sag)up.applyAxisAngle(V(1,0,0),-Math.atan2(sag,.52));
     rootAt(V(0,hipY-sag,z+sag*.3),up);
     torso(up,up);
+    if(climber){
+      const knee=Math.cos(2*Math.PI*t);
+      chestDrive(up,.079*knee*knee,.048*knee*Math.abs(knee),.6);
+    }
     for(const f of feet){
       const drive=climber?Math.max(0,f.s*Math.cos(2*Math.PI*t))**2:0;
       if(climber){
