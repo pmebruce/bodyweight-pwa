@@ -498,7 +498,22 @@ teach.onclick=()=>{
   faultOn=false;faultLoop=0;jointIndex=0;setFocus(false);
   applyFaultState();
 };
+let workingSide='Left';
+if(['singlebridge','singlecalf','bulgarian'].includes(exercise)&&!portraitPreview){
+  const button=document.createElement('button');
+  button.textContent='左腳';
+  button.setAttribute('aria-label','切換支撐腳，目前左腳');
+  button.onclick=()=>{
+    if(!rig)return;
+    workingSide=rig.flipSide()?'Right':'Left';
+    button.textContent=workingSide==='Left'?'左腳':'右腳';
+    button.setAttribute('aria-label','切換支撐腳，目前'+button.textContent);
+    paths.clear();boundsCache.clear();fitBounds();lastPose=NaN;view();needsRender=true;
+  };
+  document.querySelector('.angles').append(button);
+}
 function nearSide(){
+  if(['singlebridge','singlecalf','bulgarian'].includes(exercise))return workingSide;
   if(exercise==='sideplank')return 'Left';
   if(lesson.firstSide&&!(playing&&focus)){
     const first=lesson.firstSide;
@@ -581,7 +596,7 @@ function paintLesson(){
 const prop=createProps(exercise);scene.add(prop);
 // Keep the actual grip bar opaque. Fade just the foreground upright when
 // it crosses the body in profile, including during free camera rotation.
-const uprights=exercise==='pullup'?prop.children.filter(o=>o.geometry.parameters.height>2):[];
+const uprights=['pullup','chinup','scappull','invertedrow'].includes(exercise)?prop.children.filter(o=>o.geometry.parameters.height>.85):[];
 for(const post of uprights){
   post.material=post.material.clone();
   post.material.transparent=true;

@@ -39,6 +39,18 @@ export interface Targets {
 // Do not infer loading from a moving limb, a stretch, or incidental posture alone.
 // These describe participation across the cycle, not measured activation intensity.
 export const TARGETS: Record<DemoKey, Targets> = {
+  widepush: { p: ['chest'], s: ['triceps', 'frontDelt'] },
+  inclinepush: { p: ['chest'], s: ['triceps', 'frontDelt'] },
+  declinepush: { p: ['chest', 'frontDelt'], s: ['triceps', 'abs'] },
+  pikepush: { p: ['delts', 'triceps'], s: ['abs'] },
+  kneepush: { p: ['chest', 'triceps'], s: ['frontDelt', 'abs'] },
+  bulgarian: { p: ['quads', 'glutes'], s: ['hamstrings'] },
+  sumosquat: { p: ['quads', 'adductors'], s: ['glutes'] },
+  singlebridge: { p: ['glutes'], s: ['hamstrings', 'abs'] },
+  singlecalf: { p: ['calves'], s: ['glutes'] },
+  chinup: { p: ['lats', 'biceps'], s: ['forearm', 'abs'] },
+  scappull: { p: ['traps', 'lats'], s: ['forearm'] },
+  invertedrow: { p: ['lats', 'rearDelt'], s: ['biceps', 'traps'] },
   pushup: { p: ['chest', 'triceps', 'frontDelt'], s: ['abs'] },
   diamond: { p: ['triceps', 'chest'], s: ['frontDelt', 'abs'] },
   squat: { p: ['quads', 'glutes'], s: ['hamstrings'] },

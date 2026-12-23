@@ -19,6 +19,14 @@ const position=bone=>bone.getWorldPosition(new T.Vector3());
 // Check the intended motion of each exercise, not only bone lengths.
 // Keys are landmarks and axes. Minimum excursions are in model metres.
 const groups=[
+  ['widepush inclinepush declinepush kneepush','Hips.y .09 LeftArm.y .17'],
+  ['pikepush','Hips.y .09 Head.y .12'],
+  ['bulgarian sumosquat','Hips.y .28 Neck.y .22'],
+  ['singlebridge','Hips.y .16 RightFoot.y .20'],
+  ['singlecalf','Hips.y .07 LeftFoot.y .07'],
+  ['chinup','Hips.y .51 Neck.y .48'],
+  ['scappull','Hips.y .038 Neck.y .038'],
+  ['invertedrow','Hips.y .20 LeftArm.y .30'],
   ['pushup diamond','Hips.y .14 LeftArm.y .23'],
   ['squat dbgoblet jumpsquat','Hips.y .24 Neck.z-Hips.z .10'],
   ['lunge dbrevlunge','Hips.y .34 LeftArm.z-RightArm.z .025'],
@@ -73,7 +81,7 @@ for(const [names,spec] of groups)for(const name of names.split(' ')){
       const hinge=new T.Vector3(1,0,0).applyQuaternion(frame);
       const bend=Math.atan2(thigh.clone().cross(shin).dot(hinge),thigh.dot(shin));
       assert(bend>=-.035,name+' reversed '+side+' knee at '+i);
-      if(name==='pullup'){
+      if(['pullup','chinup','scappull'].includes(name)){
         assert(knee.z-ankle.z>.15 && bend>.35 && bend<1.08,'Keep heels behind bent knees');
         assert(ankle.y>.15,'Hanging feet must clear floor');
       }
@@ -98,7 +106,7 @@ for(const [names,spec] of groups)for(const name of names.split(' ')){
       assert(excursion>=min,name+' '+a+' excursion '+excursion+' < '+min);
     }
   }
-  if(name==='pullup'){
+  if(['pullup','chinup'].includes(name)){
     fixed('LeftHand');fixed('RightHand');
     const angle=(f,a,b,c)=>f[b].clone().sub(f[a]).angleTo(f[c].clone().sub(f[b]));
     assert(angle(frames[0],'LeftArm','LeftForeArm','LeftHand')<.4,'Elbows should extend in hang');
@@ -107,6 +115,23 @@ for(const [names,spec] of groups)for(const name of names.split(' ')){
     for(const f of frames){
       if(f.Head.y>1.91)assert(f.Head.z<-.15,'Face intersects bar path');
     }
+  }
+  if(['widepush','kneepush','inclinepush','declinepush','pikepush','invertedrow','scappull'].includes(name)){
+    fixed('LeftHand');fixed('RightHand');
+    const support=name==='invertedrow'?.853:name==='inclinepush'?.411:name==='scappull'?1.989:.031;
+    assert(frames.every(f=>Math.abs(f.LeftHand.y-support)<.003),name+' unsupported grip');
+  }
+  if(name==='scappull')assert(range(f=>f.Hips.y)<.055 && range(f=>f.LeftArm.y)<.005,'Elbow pull instead of scapular glide');
+  if(name==='kneepush')fixed('LeftLeg');
+  if(name==='sumosquat'||name==='bulgarian'){fixed('LeftFoot');fixed('RightFoot');}
+  if(['bulgarian','singlebridge','singlecalf'].includes(name)){
+    rig.flipSide();
+    for(const i of [0,12,22,36]){
+      rig.pose(i/48);
+      const target=frames[i].LeftFoot.clone();target.x*=-1;
+      assert(target.distanceTo(position(rig.bones.RightFoot))<.006,name+' mirror mismatch');
+    }
+    rig.flipSide();
   }
   if(name==='climber'){fixed('LeftHand');fixed('RightHand');fixed('Hips');}
   if(['birddog','dbrenegade'].includes(name)){

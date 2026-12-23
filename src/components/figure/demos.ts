@@ -268,7 +268,7 @@ const DEMO_HAND: Partial<Record<DemoKey, Hand>> = {
   dbtricep: 'fist', dbrevlunge: 'fist', dbrenegade: 'fist', dbfarmer: 'fist', dbcalf: 'fist', dbbridge: 'fist',
 }
 
-export const DEMOS: Record<DemoKey, Demo> = {
+const base: Record<Exclude<DemoKey, 'widepush' | 'inclinepush' | 'declinepush' | 'pikepush' | 'kneepush' | 'bulgarian' | 'sumosquat' | 'singlebridge' | 'singlecalf' | 'chinup' | 'scappull' | 'invertedrow'>, Demo> = {
   squat: { view: view(108, 170), keys: [STAND, SQUAT], dur: [1100, 850], still: 1 },
 
   pushup: {
@@ -852,4 +852,27 @@ export const DEMOS: Record<DemoKey, Demo> = {
 
 }
 
-for (const [k, h] of Object.entries(DEMO_HAND)) DEMOS[k as DemoKey].hand = h
+for (const [k, h] of Object.entries(DEMO_HAND)) base[k as keyof typeof base].hand = h
+
+// The 3D solver defines the geometry. Reuse the source hand style and give
+// each family a three-part tempo with an explicit pause for teaching.
+function variant(source: Demo, effortFirst: boolean): Demo {
+  const [start, peak] = source.keys
+  return { ...source, keys: [start, peak, peak], still: 1,
+    dur: effortFirst ? [860, 360, 1350] : [1350, 360, 860] }
+}
+export const DEMOS: Record<DemoKey, Demo> = {
+  ...base,
+  widepush: variant(base.pushup, false),
+  inclinepush: variant(base.pushup, false),
+  declinepush: variant(base.pushup, false),
+  pikepush: variant(base.pushup, false),
+  kneepush: variant(base.pushup, false),
+  bulgarian: variant(base.squat, false),
+  sumosquat: variant(base.squat, false),
+  singlebridge: variant(base.bridge, true),
+  singlecalf: variant(base.squat, true),
+  chinup: variant(base.pullup, true),
+  scappull: variant(base.pullup, true),
+  invertedrow: variant(base.pullup, true),
+}

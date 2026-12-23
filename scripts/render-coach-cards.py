@@ -10,7 +10,7 @@ folder = public / 'movement3d'
 # Inject this only into the local renderer, never the deployed viewer.
 capture = """
 import {createMotion} from './motion-library.js'
-window.bakeCards=()=>{
+window.bakeCards=(only)=>{
   if (readAvatar(params).warrior && !portraitTexture) throw Error('Missing warrior')
   const cards={},body=bodyModel
   renderer.shadowMap.enabled=false
@@ -23,10 +23,12 @@ window.bakeCards=()=>{
   const ctx=out.getContext('2d')
   ctx.imageSmoothingQuality='high'
   for(const [name,m] of Object.entries(MOTIONS)){
+    if(only.length&&!only.includes(name))continue
     const gear=attachDumbbells(rig,body,m.db,name,8),props=createProps(name)
     scene.add(props)
     rig.setExercise(name)
     rig.setHighlight(true)
+    for(const mesh of rig.meshes)mesh.geometry.attributes.color.needsUpdate=true
     time=createMotion(name).still
     rig.pose(time)
     updateDumbbells(gear,rig,body)
@@ -50,6 +52,7 @@ window.bakeCards=()=>{
     if(!Number.isFinite(k)||k<=0)throw Error(name)
     cam.left=c.x-108*k;cam.right=c.x+108*k;cam.bottom=c.y-110*k;cam.top=c.y+110*k
     cam.updateProjectionMatrix()
+    if(!Object.keys(cards).length)renderer.render(scene,cam)
     renderer.render(scene,cam)
     ctx.clearRect(0,0,216,220)
     ctx.drawImage(renderer.domElement,0,0,216,220)
@@ -65,18 +68,21 @@ window.bakeCards=()=>{
 """
 server=ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,directory=str(public)))
 threading.Thread(target=server.serve_forever,daemon=True).start()
-url=f'http://127.0.0.1:{server.server_port}/movement3d/index.html?exercise=squat&hud=0'
+url=f'http://127.0.0.1:{server.server_port}/movement3d/index.html?exercise=widepush&hud=0'
 with sync_playwright() as pw:
     browser=pw.chromium.launch(executable_path=os.getenv('CHROMIUM'),args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+    only=os.getenv('CARD_NAMES','').split()
     for key in ['warrior','C','A','B','bald']:
-        page=browser.new_page()
+        page=browser.new_page(viewport={'width':250,'height':330})
+        page.set_default_timeout(180000)
         page.route('**/app.js*',lambda route:route.fulfill(body=(folder/'app.js').read_text()+capture,content_type='application/javascript'))
         page.on('pageerror',lambda e:print(e,flush=True))
         page.goto(url+('' if key=='warrior' else '&avatar=medium,'+('' if key=='bald' else key)+',male'))
         page.locator('#loading').wait_for(state='hidden')
-        cards=page.evaluate('window.bakeCards()')
-        assert len(cards)==len(set(cards.values()))==48
+        cards=page.evaluate('names=>window.bakeCards(names)',only)
+        assert len(cards)==len(set(cards.values()))==(len(only) if only else 60)
         path=folder/f'cards-{key}.json'
+        if only: cards={**json.loads(path.read_text()),**cards}
         path.write_text(json.dumps(cards,separators=(',',':')))
         print(path,path.stat().st_size,flush=True)
         page.close()

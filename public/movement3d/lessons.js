@@ -1,3 +1,4 @@
+import {MOTIONS} from './motion-library.js';
 export function armCirclePhase(t){
   const seconds=8.4*Math.min(t,1-t);
   const ramp=.2;
@@ -49,6 +50,18 @@ const halves=[0,.25,.5,.75];
 function add(name,angles,track,labels,cues,times,firstSide){
   lessons[name]={angles:[...angles],track,bone:tracks[track],labels:labels.split(' '),cues:cues.split('|'),times,firstSide};
 }
+add('widepush','肘肩','肩','預備 下降 低點 推起',MOTIONS.widepush.steps.join('|'));
+add('inclinepush','肘肩','肩','預備 下降 低點 推起',MOTIONS.inclinepush.steps.join('|'));
+add('declinepush','肘肩','肩','預備 下降 低點 推起',MOTIONS.declinepush.steps.join('|'));
+add('pikepush','肘肩','肩','預備 下降 低點 推起',MOTIONS.pikepush.steps.join('|'));
+add('kneepush','肘肩','肩','預備 下降 低點 推起',MOTIONS.kneepush.steps.join('|'));
+add('bulgarian','膝髖','膝','預備 下降 低點 推起',MOTIONS.bulgarian.steps.join('|'));
+add('sumosquat','膝髖','髖','預備 下降 低點 推起',MOTIONS.sumosquat.steps.join('|'));
+add('singlebridge','髖膝','髖','起始 上升 頂點 還原',MOTIONS.singlebridge.steps.join('|'));
+add('singlecalf','踝膝','踝','起始 上升 頂點 還原',MOTIONS.singlecalf.steps.join('|'));
+add('chinup','肘肩','肩','起始 上升 頂點 還原',MOTIONS.chinup.steps.join('|'));
+add('scappull','肩肘','肩','起始 上升 頂點 還原',MOTIONS.scappull.steps.join('|'));
+add('invertedrow','肘肩','肩','起始 上升 頂點 還原',MOTIONS.invertedrow.steps.join('|'));
 add('lunge','膝髖','膝','站直 前弓步 收腳 換邊','雙手叉腰站穩|前腳踩穩，屈膝下降|推回站姿，收回前腳|換腳向前跨，保持軀幹穩定',halves,'Left');
 add('plank','肘髖','髖','手肘 肩膀 髖部 脖子','前臂貼地，觀察肘部支點|肩膀在手肘上方|觀察肩、髖、腳踝連線|頭部順著背部延伸',halves);
 add('burpee','膝髖','髖','站立 蹲撐 後跳 上跳','站穩後屈膝下蹲|雙手先撐穩地面|雙腳向後跳成高棒式|雙腳收回再向上跳，屈膝落地',[0,.225,.43,.86]);

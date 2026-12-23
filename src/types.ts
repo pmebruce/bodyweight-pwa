@@ -1,5 +1,6 @@
 export type Group = '上肢' | '核心' | '下肢' | '全身'
 export type DemoKey =
+  | 'widepush' | 'inclinepush' | 'declinepush' | 'pikepush' | 'kneepush' | 'bulgarian' | 'sumosquat' | 'singlebridge' | 'singlecalf' | 'chinup' | 'scappull' | 'invertedrow'
   | 'pushup' | 'squat' | 'lunge' | 'plank' | 'burpee' | 'climber' | 'bridge'
   | 'situp' | 'crunch' | 'jack' | 'superman' | 'sideplank' | 'dips' | 'highknees'
   | 'wallsit' | 'pullup' | 'diamond' | 'jumpsquat' | 'birddog' | 'bicycle'

@@ -2,6 +2,78 @@ import type { Exercise } from '../types'
 
 export const EXERCISES: Exercise[] = [
   {
+    id: 'widepush', name: '寬距伏地挺身', en: 'Wide Push-up', group: '上肢', muscles: ['胸大肌', '三頭肌', '前三角肌'],
+    difficulty: 2, type: 'reps', defaultReps: 10, kcalPerMin: 8, demo: 'widepush', quiet: true,
+    steps: ['雙掌比肩寬，腳尖支撐', '彎肘下降，胸口朝地面', '胸口懸空，雙肩遠離耳朵', '雙手推地，胸髖一起上升'],
+    tip: '掌距以肩膀舒適且能控制為準。',
+  },
+  {
+    id: 'inclinepush', name: '上斜伏地挺身', en: 'Incline Push-up', group: '上肢', muscles: ['胸大肌', '三頭肌', '前三角肌'],
+    difficulty: 1, type: 'reps', defaultReps: 12, kcalPerMin: 5, demo: 'inclinepush', quiet: true,
+    steps: ['雙掌撐穩固定高台', '身體保持直線，手肘向後彎', '胸口靠近台緣，腰部不下沉', '推離台面，回到斜撐'],
+    tip: '挑選穩固防滑的平台，避免使用會移動的椅子。',
+  },
+  {
+    id: 'declinepush', name: '下斜伏地挺身', en: 'Decline Push-up', group: '上肢', muscles: ['胸大肌', '前三角肌', '三頭肌', '腹肌'],
+    difficulty: 3, type: 'reps', defaultReps: 8, kcalPerMin: 8, demo: 'declinepush', quiet: true,
+    steps: ['腳尖放上低台，雙手撐地', '屈肘下沉，保持頸部自然', '胸口接近地面，身體不塌腰', '推地起身，肩髖同步上升'],
+    tip: '使用固定低台，先從較小高度開始。',
+  },
+  {
+    id: 'pikepush', name: '派克伏地挺身', en: 'Pike Push-up', group: '上肢', muscles: ['三角肌', '三頭肌', '腹肌'],
+    difficulty: 3, type: 'reps', defaultReps: 6, kcalPerMin: 8, demo: 'pikepush', quiet: true,
+    steps: ['臀部上提，身體呈倒V形', '彎肘，頭部往前下方移動', '頭部離地，雙掌持續支撐', '推開地面，臀部回到高點'],
+    tip: '保持頭部懸空，不用頭頂支撐身體。',
+  },
+  {
+    id: 'kneepush', name: '跪姿伏地挺身', en: 'Knee Push-up', group: '上肢', muscles: ['胸大肌', '三頭肌', '前三角肌', '腹肌'],
+    difficulty: 1, type: 'reps', defaultReps: 10, kcalPerMin: 5, demo: 'kneepush', quiet: true,
+    steps: ['雙膝跪墊，雙手撐地', '肩髖膝大致成一直線', '胸口接近地面，臀部不後坐', '雙手推地，軀幹一起回升'],
+    tip: '膝下可墊軟墊，保持骨盆穩定。',
+  },
+  {
+    id: 'bulgarian', name: '保加利亞分腿蹲', en: 'Bulgarian Split Squat', group: '下肢', muscles: ['股四頭肌', '臀大肌', '腿後肌'],
+    difficulty: 3, type: 'reps', defaultReps: 8, kcalPerMin: 8, demo: 'bulgarian', quiet: true,
+    steps: ['後腳搭穩低台，前腳踩實', '前膝順著腳尖方向彎曲', '後膝接近地面，骨盆保持平穩', '前腳推地站起，重心留在前腳'],
+    tip: '每側各做指定次數，換邊時先站穩再放後腳。',
+  },
+  {
+    id: 'sumosquat', name: '相撲深蹲', en: 'Sumo Squat', group: '下肢', muscles: ['股四頭肌', '內收肌', '臀大肌'],
+    difficulty: 2, type: 'reps', defaultReps: 12, kcalPerMin: 7, demo: 'sumosquat', quiet: true,
+    steps: ['寬站，腳尖略向外', '臀部向下坐，雙膝順腳尖打開', '腳跟貼地，胸口保持抬起', '雙腳推地，伸髖回到站姿'],
+    tip: '站距依髖部活動範圍調整，不強迫下蹲深度。',
+  },
+  {
+    id: 'singlebridge', name: '單腳臀橋', en: 'Single-leg Glute Bridge', group: '下肢', muscles: ['臀大肌', '腿後肌', '腹肌'],
+    difficulty: 2, type: 'reps', defaultReps: 10, kcalPerMin: 6, demo: 'singlebridge', quiet: true,
+    steps: ['仰躺，一腳踩穩，另腿抬起', '支撐腳推地，抬起臀部', '肩髖膝成一直線，骨盆不歪斜', '緩慢放低臀部，抬腿維持穩定'],
+    tip: '每側各做指定次數，避免用腰部過度後仰。',
+  },
+  {
+    id: 'singlecalf', name: '單腳提踵', en: 'Single-leg Calf Raise', group: '下肢', muscles: ['小腿', '臀大肌'],
+    difficulty: 2, type: 'reps', defaultReps: 12, kcalPerMin: 5, demo: 'singlecalf', quiet: true,
+    steps: ['單腳站穩，另一腳離地', '前腳掌踩地，抬起腳跟', '頂端稍停，腳踝不向外翻', '控制腳跟緩緩下降'],
+    tip: '每側各做指定次數，需要時可扶固定支撐物。',
+  },
+  {
+    id: 'chinup', name: '反手引體向上', en: 'Chin-up', group: '上肢', muscles: ['背闊肌', '二頭肌', '前臂', '腹肌'],
+    difficulty: 3, type: 'reps', defaultReps: 5, kcalPerMin: 9, demo: 'chinup', quiet: true,
+    steps: ['掌心朝向自己，雙手約肩寬', '肩膀下沉，手肘向下拉', '下巴高過槓，避免仰頭硬湊', '控制下降，手臂逐漸伸長'],
+    tip: '使用固定單槓，避免擺腿借力。',
+  },
+  {
+    id: 'scappull', name: '肩胛引體向上', en: 'Scapular Pull-up', group: '上肢', muscles: ['斜方肌', '背闊肌', '前臂'],
+    difficulty: 2, type: 'reps', defaultReps: 8, kcalPerMin: 5, demo: 'scappull', quiet: true,
+    steps: ['正握懸垂，手臂伸長', '肩胛下沉，身體微微上升', '肩膀遠離耳朵，手肘保持伸展', '緩慢回到自然懸垂'],
+    tip: '刻意保持小幅度，避免彎手肘變成完整引體。',
+  },
+  {
+    id: 'invertedrow', name: '反向划船', en: 'Inverted Row', group: '上肢', muscles: ['背闊肌', '後三角肌', '二頭肌', '斜方肌'],
+    difficulty: 2, type: 'reps', defaultReps: 8, kcalPerMin: 7, demo: 'invertedrow', quiet: true,
+    steps: ['正握低槓，腳跟著地', '肩胛向後收，手肘朝身後拉', '胸口靠近槓，肩髖維持一直線', '慢慢伸直手臂，臀部保持離地'],
+    tip: '只使用能承受體重的固定低槓。',
+  },
+  {
     id: 'pushup', name: '伏地挺身', en: 'Push-up', group: '上肢', muscles: ['胸大肌', '三頭肌', '前三角肌'],
     difficulty: 2, type: 'reps', defaultReps: 12, kcalPerMin: 8, demo: 'pushup',
     steps: ['雙手略寬於肩撐地，手指朝前', '身體從頭到腳跟呈一直線，收緊核心與臀部', '吸氣，彎曲手肘讓胸口降到離地約一個拳頭', '吐氣，用胸部與手臂力量推回起始位置'],

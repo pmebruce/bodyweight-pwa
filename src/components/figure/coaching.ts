@@ -5,7 +5,7 @@ import type { Demo } from './demos'
 export interface Phase { a: number; b: number; k: 'ecc' | 'hold' | 'con' }
 
 /** loops whose first move is the effort (lift / pull / press); everything else lowers first */
-const EFFORT_FIRST = new Set<DemoKey>(['dbrow', 'dbfloorpress', 'dbpress', 'dblateral', 'dbcurl', 'dbcalf', 'dbbridge', 'bridge', 'situp', 'crunch', 'superman', 'pullup'])
+const EFFORT_FIRST = new Set<DemoKey>(['singlebridge', 'singlecalf', 'chinup', 'scappull', 'invertedrow', 'dbrow', 'dbfloorpress', 'dbpress', 'dblateral', 'dbcurl', 'dbcalf', 'dbbridge', 'bridge', 'situp', 'crunch', 'superman', 'pullup'])
 /** the 3D player drives these with its own depth curve (see natural-rig depthAt) */
 const DEPTH_CURVE: Partial<Record<DemoKey, Phase[]>> = Object.fromEntries((['squat', 'pushup', 'lunge'] as DemoKey[]).map((k) => [k, [
   { a: 0.08, b: 0.56, k: 'ecc' }, { a: 0.56, b: 0.64, k: 'hold' }, { a: 0.64, b: 0.93, k: 'con' },
