@@ -16,6 +16,9 @@ export function resolvePlan(id: string, plans: Plan[], settings: Settings): Plan
   return plans.find((p) => p.id === id)
 }
 
-export function itemTarget(it: { reps?: number; seconds?: number }) {
-  return it.seconds ? `${it.seconds} 秒` : `${it.reps ?? 0} 下`
+export const switchSeconds = 5
+export const paired = (id: string) => ['bulgarian','singlebridge','singlecalf','sideplank'].includes(id)
+
+export function itemTarget(it: { exerciseId: string; reps?: number; seconds?: number }) {
+  return (paired(it.exerciseId) ? "每側 " : "") + (it.seconds ? `${it.seconds} 秒` : `${it.reps ?? 0} 下`)
 }

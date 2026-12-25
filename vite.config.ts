@@ -36,7 +36,7 @@ export default defineConfig({
         navigateFallback: `${base}index.html`,
         // The embedded viewer is a separate document, never the React app shell.
         navigateFallbackDenylist: [/\/movement3d\//],
-        ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^(exercise|playing|t|hud|preview)$/],
+        ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^(exercise|support|playing|t|hud|preview)$/],
         cleanupOutdatedCaches: true,
       },
     }),

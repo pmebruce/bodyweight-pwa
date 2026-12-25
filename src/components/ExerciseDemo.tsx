@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { DemoKey } from '../types'
 import { TARGETS, targetLabels } from './figure/anatomy'
-export default function ExerciseDemo({ demo, playing = true, compact = false, kg }: { demo: DemoKey; playing?: boolean; compact?: boolean; kg?: number }) {
+export default function ExerciseDemo({ demo, playing = true, compact = false, kg, side }: { demo: DemoKey; playing?: boolean; compact?: boolean; kg?: number; side?: '左' | '右' }) {
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [localPlay, setLocalPlay] = useState(!window.matchMedia('(prefers-reduced-motion: reduce)').matches)
@@ -71,7 +71,7 @@ export default function ExerciseDemo({ demo, playing = true, compact = false, kg
     </div></div>
     {compact && <p className="demo-targets"><span>紅色主要：{muscles.p.join('、')}</span><span>橘色輔助：{muscles.s.join('、')}</span></p>}
     {failed ? <div className="demo-unavailable" role="status"><p>示範暫時無法載入。</p><p>請重新載入後再試一次。</p><button onClick={() => { setFailed(false); setAttempt(attempt + 1) }}>重新載入示範</button></div> :
-      <iframe key={`${demo}-${attempt}`} ref={frame} src={`${import.meta.env.BASE_URL}movement3d/index.html?exercise=${demo}&playing=false`} onLoad={sync} title="標準與自由視角動作示範" style={expanded ? { flex: 1, minHeight: 0, height: 0 } : undefined} className="movement-frame" />}
+      <iframe key={`${demo}-${attempt}`} ref={frame} src={`${import.meta.env.BASE_URL}movement3d/index.html?exercise=${demo}&playing=false${side ? "&support=" + (side === "左" ? "Left" : "Right") : ""}`} onLoad={sync} title="標準與自由視角動作示範" style={expanded ? { flex: 1, minHeight: 0, height: 0 } : undefined} className="movement-frame" />}
     {!compact && !failed && <div style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '6px 4px 0', color: '#244e41' }}>
       <input ref={timeline} type="range" aria-label="動作進度，拖曳後暫停" min={0} max={1000}
         defaultValue={50} onInput={e => seek(e.currentTarget.valueAsNumber / 1000)}

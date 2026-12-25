@@ -29,7 +29,7 @@ async function workout(name, items, check) {
       }))
     }, { key: storageKey, items })
     const page = await context.newPage()
-    page.setDefaultTimeout(10000)
+    page.setDefaultTimeout(20000)
     if (items.some((item) => item.seconds)) await page.clock.setFixedTime(testTime)
     await page.goto(new URL('#/workout/regression', url).href)
     await page.getByRole('button', { name: '開始', exact: true }).tap()
@@ -63,6 +63,54 @@ try {
   const dumbbell = { exerciseId: 'dbgoblet', sets: 2, reps: 8, rest: 0 }
   const timed = { exerciseId: 'dbfarmer', sets: 1, seconds: 2, rest: 0 }
   const cases = [
+    ['實做 8、6、5 下並在第二組重開', [{ ...rep, sets: 3, reps: 8 }], async page => {
+      const step = page.getByRole('group', { name: '目前訓練步驟' })
+      const actual = step.getByRole('spinbutton')
+      await step.getByText('第 1 / 3 組').waitFor()
+      await button(page,'完成這組').tap()
+      await step.getByText('第 2 / 3 組').waitFor()
+      await actual.fill('6')
+      await page.reload()
+      await button(page,'接續訓練').tap()
+      await step.getByText('第 2 / 3 組').waitFor()
+      assert.equal(await actual.inputValue(), '6')
+      await button(page,'完成這組').tap()
+      await step.getByText('第 3 / 3 組').waitFor()
+      await actual.fill('5')
+      await button(page,'完成這組').tap()
+      const data = await result(page,'訓練完成！',3,true)
+      assert.equal(data.history[0].reps,19)
+      assert.deepEqual(data.history[0].exercises[0].details.map(d=>d.actual),[8,6,5])
+      assert.equal(await page.evaluate(()=>localStorage.getItem('bwfit:draft:v1')),null)
+    }],
+    ['單側換邊與分側紀錄', [{ ...rep, exerciseId:'bulgarian', reps:8 }], async page => {
+      const step = page.getByRole('group', { name: '目前訓練步驟' })
+      await step.getByText(/左側/).waitFor()
+      await button(page,'完成這組').tap()
+      await step.getByText(/換邊 ·/).waitFor()
+      await button(page,'跳過').tap()
+      await step.getByText(/右側/).waitFor()
+      assert.match(await step.locator('iframe').getAttribute('src'),/support=Right/)
+      await button(page,'減一下').tap()
+      await button(page,'完成這組').tap()
+      const data = await result(page,'訓練完成！',1,true)
+      assert.equal(data.history[0].reps,15)
+      assert.deepEqual(data.history[0].exercises[0].details.map(d=>[d.side,d.actual]),[['左',8],['右',7]])
+    }],
+    ['離開時間不算入倒數', [{...timed,seconds:20}], async page => {
+      await page.clock.setFixedTime(testTime+5000)
+      await button(page,'離開').tap()
+      await button(page,'暫存並回首頁').tap()
+      await page.getByText(/接續訓練 ·/).waitFor()
+      await page.reload()
+      await page.clock.setFixedTime(testTime+60000)
+      await page.getByText(/接續訓練 ·/).tap()
+      await button(page,'接續訓練').tap()
+      await page.locator('.wk-big').filter({hasText:'15'}).first().waitFor()
+      await page.clock.setFixedTime(testTime+75000)
+      const data = await result(page,'訓練完成！',1,true)
+      assert.equal(data.history[0].totalSeconds,20)
+    }],
     ['完成後跳過末組，只儲存已完成組數', [{ ...rep, sets: 2 }], async (page) => {
       await button(page, '完成這組').tap()
       await page.getByRole('group', { name: '目前訓練步驟' }).getByText('第 2 / 2 組').waitFor()

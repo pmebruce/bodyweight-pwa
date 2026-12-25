@@ -536,3 +536,10 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .avatar-preview{display:block;width:100%;height:300px;border:0;border-radius:12px;margin-top:8px}
 
 .wk-actual{display:flex;align-items:center;justify-content:center;gap:10px;margin:8px auto 16px;font-size:16px}.wk-actual input{width:80px;min-height:44px;font:inherit;text-align:center;border:1px solid #727280;border-radius:12px;background:#20212b;color:#fff}
+
+.wk-step { justify-content: safe center }
+.wk-actual { margin: 0; gap: 14px; flex-shrink: 0 }
+.wk-actual button { width: 44px; height: 44px; border-radius: 50%; background: #ffffff24; font-size: 24px; color: white }
+.wk-actual input { width: 64px; font-size: 18px; text-align: center }
+.set-details { display:block; font-size:13px; line-height:1.6; text-align:right; white-space:normal; max-width:52vw }
+.wk-step:has(.wk-actual) .movement-frame { height:clamp(150px, 100dvh - 610px, 300px) }

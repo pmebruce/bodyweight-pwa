@@ -60,7 +60,9 @@ export interface WorkoutLog {
   totalSeconds: number
   sets: number
   reps: number
-  exercises: { exerciseId: string; sets: number; reps: number; seconds: number }[]
+  exercises: { exerciseId: string; sets: number; reps: number; seconds: number
+    details?: { set: number; side?: '左' | '右'; actual: number; target: number; timed: boolean }[]
+  }[]
   kcal: number
   completed: boolean
 }

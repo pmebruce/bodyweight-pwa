@@ -2,7 +2,9 @@ import { AnimatePresence, motion, useIsPresent } from 'framer-motion'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import confetti from 'canvas-confetti'
 import { uid, useStore } from '../lib/store'
-import { resolvePlan, itemTarget } from '../lib/plan'
+import { readDraft, writeDraft, type Result } from '../lib/draft'
+import { toast } from '../components/ui'
+import { resolvePlan, itemTarget, paired, switchSeconds } from '../lib/plan'
 import { EX_MAP } from '../data/exercises'
 import type { Exercise, Plan, WeightEntry, WorkoutLog } from '../types'
 import ExerciseFigure from '../components/ExerciseFigure'
@@ -24,9 +26,10 @@ interface WorkStep {
   sets: number
   reps?: number
   seconds?: number
+  side?: '左' | '右'
   workNo: number
 }
-type Step = WorkStep | { kind: 'rest' | 'prep'; seconds: number; next: WorkStep }
+type Step = WorkStep | { kind: 'rest' | 'prep' | 'switch'; seconds: number; next: WorkStep }
 
 function buildSteps(plan: Plan, prep: number): { steps: Step[]; totalWork: number } {
   const works: { w: WorkStep; rest: number }[] = []
@@ -36,23 +39,17 @@ function buildSteps(plan: Plan, prep: number): { steps: Step[]; totalWork: numbe
     if (!ex) return
     workNo++
     for (let s = 1; s <= it.sets; s++) {
-      works.push({ w: { kind: 'work', ex, set: s, sets: it.sets, reps: it.seconds ? undefined : it.reps ?? 10, seconds: it.seconds, workNo }, rest: it.rest })
+      const sides = paired(ex.id) ? ['左','右'] as const : [undefined]
+      for (const side of sides) works.push({ w: { kind: 'work', side, ex, set: s, sets: it.sets, reps: it.seconds ? undefined : it.reps ?? 10, seconds: it.seconds, workNo }, rest: side === '左' ? switchSeconds : it.rest })
     }
   })
   const steps: Step[] = []
   if (works.length && prep > 0) steps.push({ kind: 'prep', seconds: prep, next: works[0].w })
   works.forEach((x, i) => {
     steps.push(x.w)
-    if (i < works.length - 1 && x.rest > 0) steps.push({ kind: 'rest', seconds: x.rest, next: works[i + 1].w })
+    if (i < works.length - 1 && x.rest > 0) steps.push({ kind: x.w.side === '左' ? 'switch' : 'rest', seconds: x.rest, next: works[i + 1].w })
   })
   return { steps, totalWork: workNo }
-}
-
-interface Result {
-  exerciseId: string
-  seconds: number
-  reps: number
-  weight?: { kg: number; actual: number; target: number }
 }
 
 export default function Workout({ planId }: { planId: string }) {
@@ -60,8 +57,12 @@ export default function Workout({ planId }: { planId: string }) {
   const [kgSel, setKgSel] = useState<Record<string, number>>({})
   const kgFor = (id: string) => kgSel[id] ?? suggestKg(data.weights, id).kg
   const settings = data.settings
-  const plan = useMemo(() => resolvePlan(planId, plans, settings), [planId]) // eslint-disable-line react-hooks/exhaustive-deps
-  const { steps, totalWork } = useMemo(() => (plan ? buildSteps(plan, settings.prepSeconds) : { steps: [], totalWork: 0 }), [plan]) // eslint-disable-line react-hooks/exhaustive-deps
+  const [saved] = useState(readDraft)
+  const draft = saved?.plan.id === planId ? saved : null
+  const [actual, setActual] = useState<number | null>(null)
+  const prep = draft?.prep ?? settings.prepSeconds
+  const plan = useMemo(() => draft?.plan ?? resolvePlan(planId, plans, settings), [planId, draft]) // eslint-disable-line react-hooks/exhaustive-deps
+  const { steps, totalWork } = useMemo(() => (plan ? buildSteps(plan, prep) : { steps: [], totalWork: 0 }), [plan]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const [phase, setPhase] = useState<'ready' | 'run' | 'done'>('ready')
   const [position, setPosition] = useState({ index: 0, visit: 0 })
@@ -108,6 +109,7 @@ export default function Workout({ planId }: { planId: string }) {
       const t = Date.now()
       const next = { index: i, visit: (activeStep.current?.visit ?? 0) + 1 }
       activeStep.current = next
+      setActual(s.kind === 'work' && s.ex.cat !== 'db' ? s.reps ?? null : null)
       setDir(d)
       setPosition(next)
       setNow(t)
@@ -118,10 +120,13 @@ export default function Workout({ planId }: { planId: string }) {
       if (s.kind === 'work') {
         tone(988, 220)
         buzz(80)
-        const setTxt = s.sets > 1 ? (s.set === s.sets ? '最後一組，' : `第${s.set}組，`) : ''
+        const setTxt = (s.side ? s.side+'側，' : '') + (s.sets > 1 ? (s.set === s.sets ? '最後一組，' : `第${s.set}組，`) : '')
         // breathing reminder once per exercise (first set only) so it never repeats every set
-        const breath = !s.seconds && s.set === 1 && s.ex.cat !== 'aero' ? '。用力時吐氣，放回時吸氣' : ''
+        const breath = !s.seconds && s.set === 1 && s.side !== '右' && s.ex.cat !== 'aero' ? '。用力時吐氣，放回時吸氣' : ''
         say(s.seconds ? `${s.ex.name}，${setTxt}${s.seconds}秒，開始` : `${s.ex.name}，${setTxt}${s.reps}下${breath}`)
+      } else if (s.kind === 'switch') {
+        tone(740)
+        say('換邊，準備右側')
       } else if (s.kind === 'rest') {
         tone(523, 160)
         say(`休息${s.seconds}秒。下一個，${s.next.ex.name}`)
@@ -145,10 +150,15 @@ export default function Workout({ planId }: { planId: string }) {
       }
       const totalSets = [...plannedSets.values()].reduce((sum, sets) => sum + sets, 0)
       const completed = reachedEnd && res.length === totalSets
-      const agg = new Map<string, { exerciseId: string; sets: number; reps: number; seconds: number }>()
+      const agg = new Map<string, WorkoutLog['exercises'][number]>()
+      const left = new Set<string>()
       res.forEach((r) => {
         const a = agg.get(r.exerciseId) ?? { exerciseId: r.exerciseId, sets: 0, reps: 0, seconds: 0 }
-        a.sets++
+        const pair = r.workNo + '/' + r.set
+        if (r.side === '左') left.add(pair)
+        if (!r.side || (r.side === '右' && left.has(pair))) a.sets++
+        a.details ??= []
+        a.details.push({ set: r.set, side: r.side, target: r.target, actual: r.timed ? r.seconds : r.reps, timed: r.timed })
         a.reps += r.reps
         a.seconds += Math.round(r.seconds)
         agg.set(r.exerciseId, a)
@@ -164,7 +174,7 @@ export default function Workout({ planId }: { planId: string }) {
         finishedAt: t,
         activeSeconds,
         totalSeconds,
-        sets: res.length,
+        sets: [...agg.values()].reduce((n, a) => n + a.sets, 0),
         reps: res.reduce((a, r) => a + r.reps, 0),
         exercises: [...agg.values()],
         kcal: Math.round(kcal),
@@ -184,6 +194,7 @@ export default function Workout({ planId }: { planId: string }) {
         weight.done &&= weight.kg.length === plannedSets.get(id)
       }
       if (res.length) saveWorkout(entry, weights)
+      writeDraft(null)
       setLog(entry)
       setPaused(false)
       setPhase('done')
@@ -213,7 +224,7 @@ export default function Workout({ planId }: { planId: string }) {
     const reps = s.reps ? (actual ?? s.reps) : 0
     const target = s.seconds ?? s.reps ?? 0
     results.current.set(idx, {
-      exerciseId: s.ex.id,
+      exerciseId: s.ex.id, side: s.side, set: s.set, workNo: s.workNo, timed: !!s.seconds, target,
       seconds,
       reps,
       weight: s.ex.cat === 'db' ? { kg: kgFor(s.ex.id), actual: s.seconds ?? reps, target } : undefined,
@@ -259,14 +270,57 @@ export default function Workout({ planId }: { planId: string }) {
     return () => cancelAnimationFrame(raf)
   }, [phase, paused, idx, position, steps, completeWork, advance])
 
+  // Freeze time across reloads. Persist changes immediately and checkpoint running clocks.
+  const warned = useRef(false)
+  useEffect(() => {
+    if (!plan || phase !== 'run') return
+    const save = () => {
+      if (activeStep.current !== position) return
+      const t = paused ? pauseStart.current : Date.now()
+      const ok = writeDraft({
+        plan, prep, index: idx, started: startedAt.current,
+        elapsed: t - startedAt.current - pausedTotal.current,
+        stepElapsed: t - stepStart.current, left: Math.max(0, endAt.current - t),
+        results: [...results.current], kg: kgSel, actual,
+      })
+      if (!ok && !warned.current) {
+        toast('無法暫存進度，請檢查裝置儲存空間')
+        warned.current = true
+      }
+    }
+    save()
+    const timer = paused ? undefined : window.setInterval(save, 1000)
+    window.addEventListener('pagehide', save)
+    document.addEventListener('visibilitychange', save)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('pagehide', save)
+      document.removeEventListener('visibilitychange', save)
+    }
+  }, [phase, position, prep, idx, plan, kgSel, actual, paused])
+
   const start = async () => {
     if (activeStep.current !== null) return
     unlockMedia()
-    startedAt.current = Date.now()
-    pausedTotal.current = 0
-    results.current.clear()
-    setPhase('run')
-    enterStep(0)
+    if (draft && steps[draft.index]) {
+      const t = Date.now()
+      startedAt.current = draft.started
+      pausedTotal.current = t - draft.started - draft.elapsed
+      results.current = new Map(draft.results)
+      setKgSel(draft.kg)
+      enterStep(draft.index)
+      setActual(draft.actual)
+      stepStart.current = t - draft.stepElapsed
+      if (endAt.current) endAt.current = t + draft.left
+      setPhase('run')
+    } else {
+      if (saved && !window.confirm('開始新訓練會取代「' + saved.plan.name + '」的暫存進度。確定開始？')) return
+      startedAt.current = Date.now()
+      pausedTotal.current = 0
+      results.current.clear()
+      setPhase('run')
+      enterStep(0)
+    }
     await wake.current.start()
     if (activeStep.current !== null) setWakeHeld(wake.current.held)
   }
@@ -308,6 +362,7 @@ export default function Workout({ planId }: { planId: string }) {
   const addRest = (sec: number) => {
     if (paused || activeStep.current !== position) return
     endAt.current += sec * 1000
+    setPosition(activeStep.current = { ...position })
     lastSec.current = -1
     setNow(Date.now())
   }
@@ -349,7 +404,7 @@ export default function Workout({ planId }: { planId: string }) {
           <div className="wk-title">
             <b>{plan.name}</b>
             <span>
-              {phase === 'ready' ? `${totalWork} 個動作` : step.kind === 'work' ? `動作 ${step.workNo} / ${totalWork}` : step.kind === 'rest' ? '休息中' : '準備'}
+              {phase === 'ready' ? `${totalWork} 個動作` : step.kind === 'work' ? `動作 ${step.workNo} / ${totalWork}` : step.kind === 'switch' ? '換邊' : step.kind === 'rest' ? '休息中' : '準備'}
               {wakeHeld && ' · 螢幕常亮'}
             </span>
           </div>
@@ -364,11 +419,11 @@ export default function Workout({ planId }: { planId: string }) {
 
       <div className="wk-stage">
         <AnimatePresence custom={dir} initial={false}>
-          {phase === 'ready' && <ReadyView key="ready" plan={plan} onStart={start} />}
+          {phase === 'ready' && <ReadyView key="ready" plan={plan} continuing={!!draft} onStart={start} />}
           {phase === 'run' && (
             <WorkoutStep key={position.visit} direction={dir}>
               {step.kind === 'work' ? (
-                <WorkView step={step} leftMs={leftMs} frac={fracInStep} onComplete={completeWork} paused={paused} kg={step.ex.cat === 'db' ? { value: kgFor(step.ex.id), hint: suggestKg(data.weights, step.ex.id), set: (v) => setKgSel((m) => ({ ...m, [step.ex.id]: v })) } : undefined} />
+                <WorkView actual={actual} setActual={setActual} step={step} leftMs={leftMs} frac={fracInStep} onComplete={completeWork} paused={paused} kg={step.ex.cat === 'db' ? { value: kgFor(step.ex.id), hint: suggestKg(data.weights, step.ex.id), set: (v) => setKgSel((m) => ({ ...m, [step.ex.id]: v })) } : undefined} />
               ) : (
                 <RestView kind={step.kind} next={step.next} leftMs={leftMs} frac={fracInStep} onAdd={() => addRest(10)} onSkip={skip} />
               )}
@@ -409,7 +464,7 @@ export default function Workout({ planId }: { planId: string }) {
 
       <Sheet open={quitOpen} onClose={() => setQuitOpen(false)} title="要結束訓練嗎？">
         <p className="muted" style={{ marginTop: 0 }}>
-          {doneCount > 0 ? `已完成 ${doneCount} 組，可以先儲存這次的進度。` : '目前還沒有完成任何一組。'}
+          {doneCount > 0 ? `已有 ${doneCount} 筆訓練資料。` : '目前還沒有完成任何一組。'}
         </p>
         <div className="sheet-actions">
           <button
@@ -420,6 +475,9 @@ export default function Workout({ planId }: { planId: string }) {
             }}
           >
             繼續訓練
+          </button>
+          <button className="btn ghost block" onClick={() => navigate('/', { replace: true })}>
+            暫存並回首頁
           </button>
           {doneCount > 0 && (
             <button
@@ -436,6 +494,8 @@ export default function Workout({ planId }: { planId: string }) {
             className="btn danger-ghost block"
             onClick={() => {
               setQuitOpen(false)
+              activeStep.current = null
+              writeDraft(null)
               goBack('/')
             }}
           >
@@ -476,7 +536,7 @@ function WorkoutStep({ direction, children }: { direction: number; children: Rea
   )
 }
 
-function ReadyView({ plan, onStart }: { plan: Plan; onStart: () => void }) {
+function ReadyView({ plan, onStart, continuing }: { continuing: boolean; plan: Plan; onStart: () => void }) {
   const est = planEstimate(plan)
   const first = EX_MAP[plan.items[0].exerciseId]
   return (
@@ -500,7 +560,7 @@ function ReadyView({ plan, onStart }: { plan: Plan; onStart: () => void }) {
         {plan.items.length > 6 && <li className="more">還有 {plan.items.length - 6} 個動作…</li>}
       </ul>
       <motion.button className="wk-start" onClick={onStart} whileTap={{ scale: 0.92 }} animate={{ boxShadow: ['0 0 0 0 rgba(255,255,255,.35)', '0 0 0 22px rgba(255,255,255,0)'] }} transition={{ repeat: Infinity, duration: 1.6 }}>
-        <Icon name="play" size={26} /> 開始
+        <Icon name="play" size={26} /> {continuing ? "接續訓練" : "開始"}
       </motion.button>
       <p className="wk-hint">建議開啟聲音；把手機放在看得到的地方</p>
     </motion.div>
@@ -558,20 +618,24 @@ function KgStepper({ kg }: { kg: KgCtl }) {
   )
 }
 
-function WorkView({ step, leftMs, frac, onComplete, paused, kg }: { step: WorkStep; leftMs: number; frac: number; onComplete: (actual?: number) => void; paused: boolean; kg?: KgCtl }) {
+function WorkView({ actual, setActual, step, leftMs, frac, onComplete, paused, kg }: { actual: number|null; setActual: (n:number|null)=>void; step: WorkStep; leftMs: number; frac: number; onComplete: (actual?: number) => void; paused: boolean; kg?: KgCtl }) {
   const sec = Math.ceil(leftMs / 1000)
-  const [actual,setActual]=useState<number|null>(null)
   const size = useRingSize(210)
   return (
     <>
       <div className="wk-chip">
-        第 {step.set} / {step.sets} 組
+        {step.side && step.side + '側 · '}第 {step.set} / {step.sets} 組
       </div>
       <h1 className="wk-name">{step.ex.name}</h1>
       <div className="wk-fig">
-        <ExerciseDemo key={step.ex.demo} demo={step.ex.demo} playing={!paused} compact kg={kg?.value} />
+        <ExerciseDemo key={step.ex.demo} demo={step.ex.demo} playing={!paused} compact side={step.side} kg={kg?.value} />
       </div>
-      {kg && <><KgStepper kg={kg} /><p className="wk-kg-hint">器材外觀為示意；重量以數字為準。0 kg 為徒手。</p>{!step.seconds&&<label className="wk-actual">這組實際完成 <input aria-label="這組實際完成次數" type="number" inputMode="numeric" min="0" max="200" value={actual??''} placeholder="填次數" onChange={e=>setActual(e.target.value===''?null:Math.max(0,Math.min(200,Math.floor(Number(e.target.value)||0))))}/> 下</label>}</>}
+      {kg && <><KgStepper kg={kg} /><p className="wk-kg-hint">器材外觀為示意；重量以數字為準。0 kg 為徒手。</p></>}
+      {!step.seconds && <div className="wk-actual">
+        <button aria-label="減一下" onClick={() => setActual(Math.max(0,(actual ?? step.reps ?? 0)-1))}>−</button>
+        <label>實做 <input aria-label="這組實際完成次數" type="number" inputMode="numeric" min="0" max="200" value={actual??''} placeholder="填次數" onChange={e=>setActual(e.target.value===''?null:Math.max(0,Math.min(200,Math.floor(Number(e.target.value)||0))))}/> 下</label>
+        <button aria-label="加一下" onClick={() => setActual(Math.min(200,(actual ?? step.reps ?? 0)+1))}>＋</button>
+      </div>}
       {step.seconds ? (
         <Ring progress={1 - frac} size={size} id="ring-work">
           <BigNumber value={sec} urgent={sec <= 3} />
@@ -580,7 +644,7 @@ function WorkView({ step, leftMs, frac, onComplete, paused, kg }: { step: WorkSt
       ) : (
         <motion.button
           className="wk-rep-btn"
-          disabled={paused || (!!kg && actual === null)}
+          disabled={paused || actual === null}
           whileTap={{ scale: 0.93 }}
           onClick={() => onComplete(actual ?? undefined)}
           aria-label="完成這組"
@@ -590,7 +654,7 @@ function WorkView({ step, leftMs, frac, onComplete, paused, kg }: { step: WorkSt
               <span className="wk-big">{step.reps}</span>
               <span className="wk-unit">下</span>
               <motion.span className="wk-tap" animate={{ opacity: [0.55, 1, 0.55] }} transition={{ repeat: Infinity, duration: 1.8 }}>
-                完成後點一下
+                {actual === null ? '填入實做次數' : '記錄 ' + actual + ' 下'}
               </motion.span>
             </div>
           </Ring>
@@ -600,15 +664,15 @@ function WorkView({ step, leftMs, frac, onComplete, paused, kg }: { step: WorkSt
   )
 }
 
-function RestView({ kind, next, leftMs, frac, onAdd, onSkip }: { kind: 'rest' | 'prep'; next: WorkStep; leftMs: number; frac: number; onAdd: () => void; onSkip: () => void }) {
+function RestView({ kind, next, leftMs, frac, onAdd, onSkip }: { kind: 'rest' | 'prep' | 'switch'; next: WorkStep; leftMs: number; frac: number; onAdd: () => void; onSkip: () => void }) {
   const sec = Math.ceil(leftMs / 1000)
   const size = useRingSize(230)
   return (
     <>
-      <div className="wk-chip calm">{kind === 'prep' ? '準備開始' : '休息一下'}</div>
+      <div className="wk-chip calm">{kind === 'switch' ? '換邊 · 準備右側' : kind === 'prep' ? '準備開始' : '休息一下'}</div>
       <Ring progress={1 - frac} size={size} id="ring-rest" colors={['#38bdf8', '#818cf8']}>
         <BigNumber value={sec} urgent={sec <= 3} />
-        <span className="wk-unit">{kind === 'prep' ? '準備' : '秒'}</span>
+        <span className="wk-unit">{kind === 'switch' ? '換邊' : kind === 'prep' ? '準備' : '秒'}</span>
       </Ring>
       {kind === 'rest' && (
         <div className="wk-rest-actions">
@@ -628,7 +692,7 @@ function RestView({ kind, next, leftMs, frac, onAdd, onSkip }: { kind: 'rest' | 
           <span className="wk-next-label">下一個</span>
           <b>{next.ex.name}</b>
           <span className="wk-next-meta">
-            第 {next.set}/{next.sets} 組 · {next.seconds ? `${next.seconds} 秒` : `${next.reps} 下`}
+            {next.side && next.side + '側 · '}第 {next.set}/{next.sets} 組 · {next.seconds ? `${next.seconds} 秒` : `${next.reps} 下`}
           </span>
         </div>
       </div>
@@ -668,7 +732,7 @@ function DoneView({ log, plan }: { log: WorkoutLog; plan: Plan }) {
       <motion.p className="wk-sub" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.4 }}>
         {log.completed
           ? `你完成了「${plan.name}」💪`
-          : log.sets > 0 ? `「${plan.name}」已儲存目前的進度` : '這次沒有完成任何一組，沒有新增訓練紀錄。'}
+          : log.exercises.length > 0 ? `「${plan.name}」已儲存目前的進度` : '這次沒有完成任何一組，沒有新增訓練紀錄。'}
       </motion.p>
       <div className="done-grid">
         {[
@@ -691,7 +755,8 @@ function DoneView({ log, plan }: { log: WorkoutLog; plan: Plan }) {
           <li key={e.exerciseId}>
             <span>{EX_MAP[e.exerciseId]?.name}</span>
             <span>
-              {e.sets} 組 · {e.reps ? `${e.reps} 下` : `${e.seconds} 秒`}
+              {e.sets} 組 · {e.reps || e.details?.[0]?.timed === false ? `${e.reps} 下` : `${e.seconds} 秒`}
+              {e.details?.length && <small className="set-details">{e.details.map(d => `${d.set}組${d.side ?? ''} ${d.actual}/${d.target}`).join(' · ')}</small>}
             </span>
           </li>
         ))}

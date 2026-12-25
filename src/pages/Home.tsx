@@ -1,3 +1,4 @@
+import { readDraft } from '../lib/draft'
 import { motion } from 'framer-motion'
 import { useStore } from '../lib/store'
 import { computeStats, planEstimate } from '../lib/stats'
@@ -10,6 +11,7 @@ import { EX_MAP } from '../data/exercises'
 
 export default function Home() {
   const { data, plans } = useStore()
+  const draft = readDraft()
   const stats = computeStats(data.history)
   const goal = Math.max(1, data.settings.weeklyGoal)
   const pct = Math.min(1, stats.weekCount / goal)
@@ -36,6 +38,9 @@ export default function Home() {
           {data.settings.nickname ? `，${data.settings.nickname}` : ''} <span className="wave">👋</span>
         </h1>
       </motion.header>
+      {draft && <button className="btn primary block" style={{marginBottom:16}} onClick={() => navigate('/workout/' + draft.plan.id)}>
+        接續訓練 · {draft.plan.name} ›
+      </button>}
 
       <motion.section
         className="hero"

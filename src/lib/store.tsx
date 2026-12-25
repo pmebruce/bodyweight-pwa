@@ -1,3 +1,4 @@
+import { writeDraft } from './draft'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { AppData, Plan, Settings, WeightEntry, WorkoutLog } from '../types'
 import { BUILTIN_PLANS } from '../data/plans'
@@ -125,8 +126,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     })
   }, [])
   const updateSettings = useCallback((s: Partial<Settings>) => setData((d) => ({ ...d, settings: { ...d.settings, ...s } })), [])
-  const replaceAll = useCallback((nd: AppData) => setData(sanitize(nd)), [])
-  const clearAll = useCallback(() => setData(emptyData()), [])
+  const replaceAll = useCallback((nd: AppData) => { writeDraft(null); setData(sanitize(nd)) }, [])
+  const clearAll = useCallback(() => { writeDraft(null); setData(emptyData()) }, [])
 
   const value = useMemo(
     () => ({ data, plans, getPlan, savePlan, deletePlan, saveWorkout, deleteLog, updateSettings, replaceAll, clearAll }),

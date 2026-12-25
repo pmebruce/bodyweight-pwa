@@ -1,3 +1,4 @@
+import { paired, switchSeconds } from './plan'
 import type { Plan, WorkoutLog } from '../types'
 import { EX_MAP } from '../data/exercises'
 import { startOfDay } from './format'
@@ -50,7 +51,7 @@ export function planEstimate(plan: Plan) {
     const ex = EX_MAP[it.exerciseId]
     if (!ex) return
     const work = it.seconds ?? (it.reps ?? 10) * 3
-    sec += work * it.sets
+    sec += (paired(ex.id) ? 2 * work + switchSeconds : work) * it.sets
     sets += it.sets
     const rests = i === plan.items.length - 1 ? it.sets - 1 : it.sets
     sec += it.rest * rests

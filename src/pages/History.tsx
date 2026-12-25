@@ -133,7 +133,8 @@ export default function History() {
                             <li key={e.exerciseId}>
                               <span>{EX_MAP[e.exerciseId]?.name ?? e.exerciseId}</span>
                               <span className="muted">
-                                {e.sets} 組 · {e.reps ? `${e.reps} 下` : `${e.seconds} 秒`}
+                                {e.sets} 組 · {e.reps || e.details?.[0]?.timed === false ? `${e.reps} 下` : `${e.seconds} 秒`}
+              {e.details?.length && <small className="set-details">{e.details.map(d => `${d.set}組${d.side ?? ''} ${d.actual}/${d.target}`).join(' · ')}</small>}
                               </span>
                             </li>
                           ))}

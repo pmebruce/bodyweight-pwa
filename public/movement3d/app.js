@@ -498,8 +498,9 @@ teach.onclick=()=>{
   faultOn=false;faultLoop=0;jointIndex=0;setFocus(false);
   applyFaultState();
 };
-let workingSide='Left';
-if(['singlebridge','singlecalf','bulgarian'].includes(exercise)&&!portraitPreview){
+const guided=params.get('support');
+let workingSide=guided==='Right'?'Right':'Left';
+if(['singlebridge','singlecalf','bulgarian'].includes(exercise)&&!guided&&!portraitPreview){
   const button=document.createElement('button');
   button.textContent='左腳';
   button.setAttribute('aria-label','切換支撐腳，目前左腳');
@@ -514,7 +515,7 @@ if(['singlebridge','singlecalf','bulgarian'].includes(exercise)&&!portraitPrevie
 }
 function nearSide(){
   if(['singlebridge','singlecalf','bulgarian'].includes(exercise))return workingSide;
-  if(exercise==='sideplank')return 'Left';
+  if(exercise==='sideplank')return workingSide;
   if(lesson.firstSide&&!(playing&&focus)){
     const first=lesson.firstSide;
     return time<.5?first:(first==='Left'?'Right':'Left');
@@ -752,7 +753,7 @@ async function load(){const parts=Array.from({length:10},(_,i)=>`assets/human-${
  if(disposed){portraitTexture?.dispose();return;}
  const body=new T.Group();body.scale.setScalar(1.8/1.680323797);body.add(gltf.scene);scene.add(body);bodyModel=body;softenFace(body);createBodyFullness(body).setFull(true);applyBody(body,avatar.body);slimArms(body,avatar.body);if(!portraitTexture)addHair(body,avatar.hair,avatar.skin);rig=createNaturalRig(body);applySkin(rig.meshes,avatar.skin);rig.meshes.forEach(styleAthlete);
  if(portraitTexture)addWarrior(body,rig.meshes[0],SKINS[avatar.skin],portraitTexture,blink);
- rig.meshes.forEach(softenOverlay);addContacts(rig.bones);dumbbells=attachDumbbells(rig,body,meta.db,exercise,kg);rig.setExercise(exercise);rig.setHighlight(highlighted);
+ rig.meshes.forEach(softenOverlay);addContacts(rig.bones);dumbbells=attachDumbbells(rig,body,meta.db,exercise,kg);rig.setExercise(exercise);if(workingSide==="Right")rig.flipSide();rig.setHighlight(highlighted);
  fitBounds();if(faultOn)applyFaultState();rig.pose(posePhase(time));updateDumbbells(dumbbells,rig,bodyModel);lastPose=time;updateHud();view();$("loading").hidden=true;post('movement3d-ready');}
 
 // Eight circles per playback cycle. Ease into each reversal over 0.2 s.

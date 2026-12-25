@@ -1033,17 +1033,18 @@ export function createNaturalRig(model){
     }
   }
   function sideSupport(){
-    const up=V(1,.287,0).normalize(),frame=new T.Quaternion().setFromUnitVectors(V(0,1,0),up);
+    const sign=flipped?-1:1;
+    const up=V(sign,.287,0).normalize(),frame=new T.Quaternion().setFromUnitVectors(V(0,1,0),up);
     rootAt(V(0,.366,0),up);torso(up);
     for(const f of feet){
-      const d=up.clone().negate().add(V(0,f.s*.071,0));
+      const d=up.clone().negate().add(V(0,sign*f.s*.071,0));
       aimInFrame(f.side+'UpLeg',f.side+'Leg',d.clone().add(V(0,0,.033)),frame);
       aimInFrame(f.side+'Leg',f.side+'Foot',d.clone().add(V(0,0,-.033)),frame);
       rotateWorld(f.foot,frame.clone().multiply(f.footQ));
     }
     for(const h of hands){
-      const support=h.s>0;
-      aimInFrame(h.side+'Arm',h.side+'ForeArm',V(0,-h.s,0),frame);
+      const support=sign*h.s>0;
+      aimInFrame(h.side+'Arm',h.side+'ForeArm',V(0,-sign*h.s,0),frame);
       const fore=support?V(0,-.05,1):V(0,1,0);
       aimInFrame(h.side+'ForeArm',h.side+'Hand',fore,frame);
       if(support)floorHand(h);
