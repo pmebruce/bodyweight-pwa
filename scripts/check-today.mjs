@@ -26,6 +26,28 @@ try {
       exercises:[{exerciseId:'squat',sets:1,reps:7,details:[{set:1,actual:7,target:10,timed:false}]}]}]
     localStorage.setItem('bwfit:data:v1',JSON.stringify(d))
   })
+  await p.evaluate(()=>{
+    const d=JSON.parse(localStorage.getItem('bwfit:data:v1'))
+    d.history[0].exercises[0].details=undefined
+    d.history[0].exercises[0].sets=8
+    localStorage.setItem('bwfit:data:v1',JSON.stringify(d))
+  })
+  await p.reload()
+  await tap('5 分')
+  const toggle=p.locator('.today-row button').filter({hasText:'肌群平衡'})
+  await p.locator('.today-why').getByText(/腿後肌 0 組 → 臀橋/).waitFor()
+  await toggle.tap()
+  await p.reload()
+  assert.equal(await toggle.getAttribute('aria-pressed'),'false')
+  await toggle.tap()
+  await tap('開始今日訓練')
+  await p.locator('.wk-ready-list li').filter({hasText:'臀橋'}).waitFor()
+  await p.goto(url+'#/')
+  await p.evaluate(()=>{
+    const d=JSON.parse(localStorage.getItem('bwfit:data:v1'))
+    Object.assign(d.history[0].exercises[0],{sets:1,details:[{set:1,actual:7,target:10,timed:false}]})
+    localStorage.setItem('bwfit:data:v1',JSON.stringify(d))
+  })
   await p.reload()
   await p.locator('.adaptive').getByText(/深蹲.*10 → 7/).waitFor()
   await tap('保留原目標')

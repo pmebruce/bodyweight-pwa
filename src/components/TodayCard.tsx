@@ -19,7 +19,8 @@ export default function TodayCard() {
     minutes: durations.find(n=>n===todayMinutes) ?? initialToday.minutes,
     energy, dumbbells: todayDb===true, quiet: todayQuiet===true,
   }
-  const id=todayId(prefs,time,variation)
+  const balance=data.settings.todayBalance!==false
+  const id=todayId(prefs,time,variation,balance)
   const suggested=buildToday(id,data.history,prepSeconds)!
   const changes=suggested.items.filter(i=>i.adjustment)
   const plan=original && changes.length ? buildToday(id+':base',data.history,prepSeconds)! : suggested
@@ -39,6 +40,11 @@ export default function TodayCard() {
     <div className="today-row">
       <button aria-pressed={prefs.dumbbells} onClick={()=>updateSettings({todayDb:!prefs.dumbbells})}>{prefs.dumbbells?'✓ ':''}加入啞鈴</button>
       <button aria-pressed={prefs.quiet} onClick={()=>updateSettings({todayQuiet:!prefs.quiet})}>{prefs.quiet?'✓ ':''}安靜模式</button>
+    </div>
+    <div className="today-row">
+      <button aria-pressed={balance} onClick={()=>updateSettings({todayBalance:!balance})}>
+        {balance?'✓ ':''}肌群平衡 · 近 30 天
+      </button>
     </div>
     <div className="today-result" aria-live="polite">
       <div><h3>{plan.name}</h3>
@@ -64,6 +70,7 @@ export default function TodayCard() {
         <span>{EX_MAP[it.exerciseId].name}<small>{it.sets} 組 × {itemTarget(it)}</small></span>
         <small>{i===plan.items.length-1 && it.sets===1?'結束':(i===plan.items.length-1?'組間':'休息')+' '+it.rest+' 秒'}</small>
       </div>)}
+      {balance && <p className="muted">依肌群地圖「只看主要」的完整組數，在相同難度、近期訓練量相同的候選動作中，優先安排較少練到的肌群。每個動作取主要肌群的平均組數，差距至少 2 組才調整。</p>}
       <p className="muted">除暖身外，參考近 28 天同動作的實做與難度。連續兩次完整達標且每組都太輕鬆，才考慮增加。疲累時不增加次數或秒數。</p>
       <p className="muted">含準備 {prepSeconds} 秒、休息和換邊。每下估 3 秒，實際時間依速度及換動作調整。</p>
     </details>

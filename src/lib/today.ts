@@ -1,3 +1,5 @@
+import { muscleMap } from './muscleMap'
+import { TARGETS, type MuscleId } from '../components/figure/anatomy'
 import { adapt } from './adapt'
 import { EX_MAP } from '../data/exercises'
 import type { DemoKey, Exercise, Plan, PlanItem, WorkoutLog } from '../types'
@@ -20,14 +22,14 @@ export function allowed(ex: Exercise, prefs: Today) {
     (!prefs.quiet || !impact.has(ex.id)) && ex.difficulty <= (prefs.energy === 0 ? 1 : 2)
 }
 
-export function todayId(p: Today, time: number, variation: number) {
-  return ['today',p.minutes,p.energy,+p.dumbbells,+p.quiet,time,variation].join(':')
+export function todayId(p: Today, time: number, variation: number, balance=false) {
+  return ['today',p.minutes,p.energy,+p.dumbbells,+p.quiet,time,variation].join(':') + (balance ? ':balanced' : '')
 }
 export function readToday(id: string) {
-  const m = /^today:(5|10|15|20|30):([012]):([01]):([01]):(\d{13}):(\d{1,6})(?::base)?$/.exec(id)
+  const m = /^today:(5|10|15|20|30):([012]):([01]):([01]):(\d{13}):(\d{1,6})(:balanced)?(?::base)?$/.exec(id)
   if (!m) return
   const prefs: Today = { minutes:+m[1] as Today['minutes'], energy:+m[2] as Today['energy'], dumbbells:m[3]==='1', quiet:m[4]==='1' }
-  return {prefs, time:+m[5], variation:+m[6]}
+  return {prefs, time:+m[5], variation:+m[6], balance:!!m[7]}
 }
 
 export function buildToday(id: string, history: WorkoutLog[], prep: number): Plan | undefined {
@@ -47,6 +49,12 @@ export function buildToday(id: string, history: WorkoutLog[], prep: number): Pla
       groups.set(ex.group,(groups.get(ex.group) ?? 0) + load)
     }
   }
+  const rows=config.balance ? muscleMap(history,30,true,new Date(time)) : []
+  const byMuscle=new Map(rows.map(row=>[row.key,row]))
+  const count=(key:MuscleId)=>byMuscle.get(key)!.primary
+  const targets=(e:Exercise)=>TARGETS[e.demo].p
+  const mean=(e:Exercise)=>targets(e).reduce((sum,k)=>sum+count(k),0)/targets(e).length
+  const reasons:string[]=[]
   const light = p.energy === 0
   const rest = [35,25,20][p.energy]
   const items: PlanItem[] = []
@@ -57,13 +65,29 @@ export function buildToday(id: string, history: WorkoutLog[], prep: number): Pla
     const score = (e:Exercise) => (recent.get(e.id) ?? 0)*10 +
       (e.difficulty===2 ? [0,1,-1][p.energy] : 0)
     const shift = variation % Math.max(1,options.length)
-    const ex = [...options.slice(shift),...options.slice(0,shift)].sort((a,b)=>score(a)-score(b))[0]
-    if (!ex) return
+    const ranked = [...options.slice(shift),...options.slice(0,shift)].sort((a,b)=>score(a)-score(b))
+    const first=ranked[0]
+    if (!first) return
+    let ex=first
+    if (!warm && rows[0]?.primary>=2 && first.cat!=='aero') {
+      // Preserve recent-load priority, equipment and intensity. Stable ties retain variation.
+      for (const candidate of ranked) {
+        if (candidate.cat!==first.cat || candidate.difficulty!==first.difficulty ||
+            score(candidate)!==score(first)) continue
+        if (mean(candidate)<mean(ex)) ex=candidate
+      }
+      if (mean(first)-mean(ex)<2) ex=first
+    }
     const item:PlanItem = {exerciseId:ex.id, sets:1, rest:warm ? 15 : rest}
     if (ex.type==='time') item.seconds = warm ? (p.minutes===5 ? 30 : 45) : Math.min(ex.defaultSeconds ?? 30,[20,30,40][p.energy])
     else item.reps = Math.min(ex.defaultReps ?? 10,[6,10,12][p.energy])
     items.push(item)
     if (!fits()) items.pop()
+    else if (ex!==first) {
+      const key=targets(ex).filter(k=>!targets(first).includes(k)).sort((a,b)=>count(a)-count(b))[0]
+      if (key) reasons.push(byMuscle.get(key)!.name+' '+count(key)+' 組 → '+ex.name)
+      else reasons.push(ex.name+'（主要肌群平均 '+Number(mean(ex).toFixed(1))+' 組）')
+    }
   }
   take(['march','stepjack','steptouch','armcircle'],true)
   const slots: {group:string; pool:DemoKey[]}[] = [
@@ -98,5 +122,6 @@ export function buildToday(id: string, history: WorkoutLog[], prep: number): Pla
   plan.description = heavy
     ? '近 72 小時以' + heavy + '訓練較多，優先挑選較少做的動作。'
     : '近 72 小時沒有訓練紀錄，先從暖身、上下肢與核心開始。'
+  if (reasons.length) plan.description+=' 近 30 天主訓練較少，這次優先安排：'+reasons.join('、')+'。'
   return plan
 }

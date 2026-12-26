@@ -74,6 +74,7 @@ export interface Settings {
   todayMinutes?: number
   todayDb?: boolean
   todayQuiet?: boolean
+  todayBalance?: boolean
   nickname: string
   /** first-launch name prompt done (answered or skipped) */
   onboarded: boolean
