@@ -63,6 +63,51 @@ try {
   const dumbbell = { exerciseId: 'dbgoblet', sets: 2, reps: 8, rest: 0 }
   const timed = { exerciseId: 'dbfarmer', sets: 1, seconds: 2, rest: 0 }
   const cases = [
+    ['換動作選單停止倒數並能取消', [{exerciseId:'jack',sets:1,seconds:30,rest:0}], async page => {
+      await button(page,'換動作').tap()
+      await page.clock.setFixedTime(testTime+35000)
+      await button(page,'繼續原動作').tap()
+      await page.locator('.wk-big').filter({hasText:'30'}).first().waitFor()
+      await button(page,'換動作').tap()
+      await page.locator('.paths button').filter({hasText:'側踏開合'}).tap()
+      await page.getByRole('heading',{name:'側踏開合', exact:true}).waitFor()
+      await page.clock.setFixedTime(testTime+65000)
+      const data = await result(page,'訓練完成！',1,true)
+      assert.equal(data.history[0].exercises[0].exerciseId,'stepjack')
+      assert.equal(data.history[0].totalSeconds,30)
+    }],
+    ['換動作後保留前組、原課表與續練進度', [{...rep,sets:3}], async page => {
+      const active = page.getByRole('group', { name:'目前訓練步驟' })
+      await button(page,'完成這組').tap()
+      await active.getByText('第 2 / 3 組').waitFor()
+      await button(page,'換動作').tap()
+      await page.locator('.paths button').filter({hasText:'跪姿伏地挺身'}).tap()
+      await active.getByText('跪姿伏地挺身').waitFor()
+      await page.reload()
+      await button(page,'接續訓練').tap()
+      await active.getByText('跪姿伏地挺身').waitFor()
+      await button(page,'完成這組').tap()
+      await active.getByText('第 3 / 3 組').waitFor()
+      await active.getByText('跪姿伏地挺身').waitFor()
+      await button(page,'完成這組').tap()
+      const data = await result(page,'訓練完成！',3,true)
+      assert.deepEqual(data.history[0].exercises.map(e=>[e.exerciseId,e.sets]),[['pushup',1],['kneepush',2]])
+      assert.equal(data.customPlans[0].items[0].exerciseId,'pushup')
+    }],
+    ['雙腳改單腳時保留換邊與組數', [{...rep,exerciseId:'bridge'}], async page => {
+      const active = page.getByRole('group', {name:'目前訓練步驟'})
+      await button(page,'換動作').tap()
+      await page.locator('.paths button').filter({hasText:'單腳臀橋'}).tap()
+      await active.getByText(/左側/).waitFor()
+      await button(page,'完成這組').tap()
+      await active.getByText(/換邊 ·/).waitFor()
+      await button(page,'跳過').tap()
+      await active.getByText(/右側/).waitFor()
+      assert.equal(await button(page,'換動作').count(),0)
+      await button(page,'完成這組').tap()
+      const data=await result(page,'訓練完成！',1,true)
+      assert.deepEqual(data.history[0].exercises[0].details.map(d=>d.side),['左','右'])
+    }],
     ['實做 8、6、5 下並在第二組重開', [{ ...rep, sets: 3, reps: 8 }], async page => {
       const step = page.getByRole('group', { name: '目前訓練步驟' })
       const actual = step.getByRole('spinbutton')

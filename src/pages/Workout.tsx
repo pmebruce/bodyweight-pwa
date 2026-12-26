@@ -1,3 +1,5 @@
+import Progression from '../components/Progression'
+import { targetFor } from '../lib/progression'
 import { AnimatePresence, motion, useIsPresent } from 'framer-motion'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import confetti from 'canvas-confetti'
@@ -31,16 +33,17 @@ interface WorkStep {
 }
 type Step = WorkStep | { kind: 'rest' | 'prep' | 'switch'; seconds: number; next: WorkStep }
 
-function buildSteps(plan: Plan, prep: number): { steps: Step[]; totalWork: number } {
+function buildSteps(plan: Plan, prep: number, swaps: Record<string,string>): { steps: Step[]; totalWork: number } {
   const works: { w: WorkStep; rest: number }[] = []
   let workNo = 0
   plan.items.forEach((it) => {
-    const ex = EX_MAP[it.exerciseId]
-    if (!ex) return
+    if (!EX_MAP[it.exerciseId]) return
     workNo++
     for (let s = 1; s <= it.sets; s++) {
+      const ex = EX_MAP[swaps[workNo + '/' + s]] ?? EX_MAP[it.exerciseId]
+      const target = targetFor(it, ex)
       const sides = paired(ex.id) ? ['左','右'] as const : [undefined]
-      for (const side of sides) works.push({ w: { kind: 'work', side, ex, set: s, sets: it.sets, reps: it.seconds ? undefined : it.reps ?? 10, seconds: it.seconds, workNo }, rest: side === '左' ? switchSeconds : it.rest })
+      for (const side of sides) works.push({ w: { kind: 'work', side, ex, set: s, sets: it.sets, reps: target.seconds ? undefined : target.reps ?? 10, seconds: target.seconds, workNo }, rest: side === '左' ? switchSeconds : it.rest })
     }
   })
   const steps: Step[] = []
@@ -62,7 +65,9 @@ export default function Workout({ planId }: { planId: string }) {
   const [actual, setActual] = useState<number | null>(null)
   const prep = draft?.prep ?? settings.prepSeconds
   const plan = useMemo(() => draft?.plan ?? resolvePlan(planId, plans, settings), [planId, draft]) // eslint-disable-line react-hooks/exhaustive-deps
-  const { steps, totalWork } = useMemo(() => (plan ? buildSteps(plan, prep) : { steps: [], totalWork: 0 }), [plan]) // eslint-disable-line react-hooks/exhaustive-deps
+  const [swaps, setSwaps] = useState<Record<string,string>>(draft?.swaps ?? {})
+  const [choosing, setChoosing] = useState(false)
+  const { steps, totalWork } = useMemo(() => (plan ? buildSteps(plan, prep, swaps) : { steps: [], totalWork: 0 }), [plan, prep, swaps])
 
   const [phase, setPhase] = useState<'ready' | 'run' | 'done'>('ready')
   const [position, setPosition] = useState({ index: 0, visit: 0 })
@@ -103,8 +108,8 @@ export default function Workout({ planId }: { planId: string }) {
   }, [])
 
   const enterStep = useCallback(
-    (i: number, d = 1) => {
-      const s = steps[i]
+    (i: number, d = 1, sequence = steps) => {
+      const s = sequence[i]
       if (!s) return
       const t = Date.now()
       const next = { index: i, visit: (activeStep.current?.visit ?? 0) + 1 }
@@ -278,7 +283,7 @@ export default function Workout({ planId }: { planId: string }) {
       if (activeStep.current !== position) return
       const t = paused ? pauseStart.current : Date.now()
       const ok = writeDraft({
-        plan, prep, index: idx, started: startedAt.current,
+        plan, prep, swaps, index: idx, started: startedAt.current,
         elapsed: t - startedAt.current - pausedTotal.current,
         stepElapsed: t - stepStart.current, left: Math.max(0, endAt.current - t),
         results: [...results.current], kg: kgSel, actual,
@@ -297,7 +302,7 @@ export default function Workout({ planId }: { planId: string }) {
       window.removeEventListener('pagehide', save)
       document.removeEventListener('visibilitychange', save)
     }
-  }, [phase, position, prep, idx, plan, kgSel, actual, paused])
+  }, [phase, position, prep, swaps, idx, plan, kgSel, actual, paused])
 
   const start = async () => {
     if (activeStep.current !== null) return
@@ -385,6 +390,18 @@ export default function Workout({ planId }: { planId: string }) {
     )
 
   const step = steps[idx]
+  const currentItem = step.kind === 'work' ? plan.items[step.workNo-1] : undefined
+  const replaceRemaining = (next: Exercise) => {
+    if (activeStep.current !== position || step.kind !== 'work' || step.side === '右' || !choosing) return
+    const changes = {...swaps}
+    for (let n=step.set; n<=step.sets; n++) changes[step.workNo + '/' + n] = next.id
+    // Earlier sets keep their indices, including completed left/right pairs.
+    const sequence = buildSteps(plan, prep, changes).steps
+    setChoosing(false)
+    resume()
+    setSwaps(changes)
+    enterStep(idx, 1, sequence)
+  }
   const total = step.seconds ?? 0
   const leftMs = phase === 'run' ? (paused ? pausedLeft.current : Math.max(0, endAt.current - now)) : total * 1000
   const fracInStep = total ? Math.max(0, Math.min(1, 1 - leftMs / (total * 1000))) : 0
@@ -435,6 +452,9 @@ export default function Workout({ planId }: { planId: string }) {
 
       {phase === 'run' && (
         <div className="wk-controls">
+          {step.kind === 'work' && step.side !== '右' && (
+            <button className="path-switch" onClick={() => { pause(); setChoosing(true) }}>換動作</button>
+          )}
           <motion.button whileTap={{ scale: 0.85 }} className="wk-ctrl" onClick={back} aria-label="上一個">
             <Icon name="prev" size={24} />
           </motion.button>
@@ -452,7 +472,7 @@ export default function Workout({ planId }: { planId: string }) {
       )}
 
       <AnimatePresence>
-        {paused && !quitOpen && (
+        {paused && !quitOpen && !choosing && (
           <motion.div className="wk-paused" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={resume}>
             <motion.div initial={{ scale: 0.8 }} animate={{ scale: 1 }} exit={{ scale: 0.8 }} className="wk-paused-card">
               <h2>已暫停</h2>
@@ -462,6 +482,13 @@ export default function Workout({ planId }: { planId: string }) {
         )}
       </AnimatePresence>
 
+      <Sheet open={choosing} title="換動作" onClose={() => { setChoosing(false); resume() }}>
+        {step.kind === 'work' && currentItem && <>
+          <p style={{marginTop:0}}>已暫停。點選後從本組重新開始，套用到這個動作剩下的 {step.sets-step.set+1} 組。已完成的紀錄與原課表會保留。</p>
+          <Progression ex={step.ex} item={currentItem} select={replaceRemaining} />
+          <button className="btn block swap-cancel" onClick={() => { setChoosing(false); resume() }}>繼續原動作</button>
+        </>}
+      </Sheet>
       <Sheet open={quitOpen} onClose={() => setQuitOpen(false)} title="要結束訓練嗎？">
         <p className="muted" style={{ marginTop: 0 }}>
           {doneCount > 0 ? `已有 ${doneCount} 筆訓練資料。` : '目前還沒有完成任何一組。'}

@@ -1,3 +1,5 @@
+import Progression from '../components/Progression'
+import { paired } from '../lib/plan'
 import { motion } from 'framer-motion'
 import { DIFF_LABEL, EX_MAP } from '../data/exercises'
 import ExerciseDemo from '../components/ExerciseDemo'
@@ -28,10 +30,13 @@ export default function ExerciseDetail({ id }: { id: string }) {
         <span className="tag big">
           <Difficulty level={ex.difficulty} /> {DIFF_LABEL[ex.difficulty]}
         </span>
-        <span className="tag big">{ex.type === 'reps' ? `建議 ${ex.defaultReps} 下` : `建議 ${ex.defaultSeconds} 秒`}</span>
+        <span className="tag big">{paired(ex.id) && '每側 '}{ex.type === 'reps' ? `建議 ${ex.defaultReps} 下` : `建議 ${ex.defaultSeconds} 秒`}</span>
       </div>
       <MuscleLegend demo={ex.demo} />
       {ex.cat === 'db' && <WeightHistory id={ex.id} weights={data.weights} />}
+
+      <h2 className="section-title">動作進化樹</h2>
+      <Progression ex={ex} select={next => navigate('/exercise/' + next.id)} />
 
       <h2 className="section-title">動作要點</h2>
       <ol className="steps">

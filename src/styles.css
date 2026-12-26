@@ -543,3 +543,22 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .wk-actual input { width: 64px; font-size: 18px; text-align: center }
 .set-details { display:block; font-size:13px; line-height:1.6; text-align:right; white-space:normal; max-width:52vw }
 .wk-step:has(.wk-actual) .movement-frame { height:clamp(150px, 100dvh - 610px, 300px) }
+
+.paths { background: var(--card); border-radius: 20px; padding: 16px; text-align: left; color: var(--text) }
+.path-current { display:flex; align-items:center; gap:10px; font-size:17px }
+.path-current span { border-radius:9px; padding:5px 9px; background:#315e50; color:white; font-size:14px }
+.path-current small { margin-left:auto }
+.path-last { margin:10px 0 0; font-size:15px }
+.path-branch { margin-left:14px; border-left:2px solid var(--card2); padding:16px 0 0 16px }
+.path-branch h3 { font-size:15px; margin:0 0 8px; position:relative }
+.path-branch h3::before { content:''; position:absolute; left:-22px; top:6px; width:10px; height:10px; border-radius:50%; background:#ff7046 }
+.path-branch button { background:var(--card2); padding:10px; display:flex; align-items:center; gap:10px; width:100%; border-radius:14px; margin:6px 0 0; text-align:left; font-size:16px; color:inherit }
+.path-branch button:active { opacity:.75 }
+.path-branch small,.path-branch strong { display:block; margin-top:4px; font-size:14px; line-height:1.4 }
+.path-pic { width:46px; height:52px; background:#f5f7f7; border-radius:9px; flex:none; display:grid; place-items:center; overflow:hidden }
+.path-end { margin-left:auto; flex:none; font-size:14px; font-weight:600 }
+.sheet .paths { padding:4px 0 12px }
+.path-switch { background:#ffffff26; color:white; border-radius:18px; font-weight:700; font-size:15px; padding:10px 14px; min-height:44px }
+.wk-controls:has(.path-switch) { gap:clamp(6px,3vw,20px) }
+.swap-cancel { position:sticky; bottom:0; background:var(--card2); color:var(--text) }
+.workout > .sheet-root { position:absolute; z-index:1000 }

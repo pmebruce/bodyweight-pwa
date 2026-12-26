@@ -14,6 +14,7 @@ export interface Result {
 }
 export interface Draft {
   plan: Plan
+  swaps?: Record<string,string>
   prep: number
   index: number
   started: number
