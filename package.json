@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "deploy": "bash scripts/deploy-gh-pages.sh",
     "prebuild": "node scripts/build-motion-library.mjs",
-    "check:motion": "node scripts/check-body-motion.mjs && node scripts/check-all-hand-poses.mjs && node scripts/check-leg-contacts.mjs && node scripts/check-strength-cycles.mjs && node scripts/check-muscle-shape.mjs && node scripts/check-muscle-highlights.mjs && node scripts/check-support.mjs && node scripts/check-coordination.mjs",
+    "check:motion": "node scripts/check-body-motion.mjs && node scripts/check-all-hand-poses.mjs && node scripts/check-leg-contacts.mjs && node scripts/check-strength-cycles.mjs && node scripts/check-muscle-shape.mjs && node scripts/check-muscle-highlights.mjs && node scripts/check-support.mjs && node scripts/check-coordination.mjs && node scripts/check-joint-quality.mjs",
     "check:workout": "node scripts/check-workout.mjs"
   },
   "dependencies": {
