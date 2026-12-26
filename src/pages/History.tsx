@@ -1,3 +1,4 @@
+import MuscleMap from '../components/MuscleMap'
 import { effortNames } from '../lib/adapt'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useState } from 'react'
@@ -49,6 +50,7 @@ export default function History() {
         ))}
       </div>
 
+      <MuscleMap history={data.history} />
       <WeeklyBars history={data.history} />
       <DumbbellProgress weights={data.weights} />
 

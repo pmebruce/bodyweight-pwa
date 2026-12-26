@@ -597,3 +597,36 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .adaptive p { border-top:1px solid var(--line); padding-top:8px; margin-top:6px; font-size:15px }
 .adaptive small { display:block; margin-top:4px; font-size:14px; line-height:1.45 }
 .workout:has(.effort) .wk-step:has(.wk-actual) .movement-frame { height:clamp(140px,100dvh - 670px,265px) }
+
+.muscle-map { scroll-margin-top:calc(var(--sat) + 8px); font-size:14px }
+.muscle-map .chart-head,.map-options,.map-detail>div,.map-source,.map-legend {display:flex;align-items:center;justify-content:space-between;gap:5px}
+.map-range {display:flex; padding:3px; border-radius:13px; background:var(--card2)}
+.map-range button {min-height:38px;padding:0 10px;border-radius:10px;font-weight:650}
+.map-range [aria-pressed=true] {background:#315e50;color:white}
+.map-options {margin:4px 0;flex-wrap:wrap}
+.map-options label {display:flex;gap:5px;align-items:center;min-height:40px}
+.map-options input {margin:0;width:18px;height:18px;accent-color:#315e50}
+.map-frame {display:block;border:none;width:100%;height:clamp(330px,48dvh,460px);border-radius:18px;background:#e8eff0}
+.map-legend {padding:12px 2px;font-size:13px}
+.map-legend i {display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px}
+.muscle-map [data-level="0"] {background:#acb4b6}
+.muscle-map [data-level="1"] {background:#ffcf38}
+.muscle-map [data-level="2"] {background:#ff741c}
+.muscle-map [data-level="3"] {background:#f42137}
+.map-caption,.map-detail {border-radius:15px;background:var(--card2);padding:11px 12px;line-height:1.5}
+.map-detail {padding-block:4px 10px}
+.map-detail strong {font-size:17px;border-left:4px solid #0089da;padding-left:8px}
+.map-detail button,.map-low button {min-height:40px;font-weight:650}
+.map-source {width:100%;border-bottom:1px solid var(--line);text-align:left}
+.map-ideas,.map-low {display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:10px}
+.map-ideas button,.map-low button {padding:0 9px;background:var(--card);border-radius:10px}
+.map-low button {background:var(--card2)}
+.map-ranking {margin-top:8px}
+.map-ranking button {display:flex;align-items:center;gap:12px;width:100%;min-height:44px;font-weight:650;font-size:15px}
+.map-ranking button[aria-pressed=true] {box-shadow:inset 3px 0 #0089da;padding-left:8px}
+.map-ranking button span:first-child {text-align:left;min-width:5em}
+.map-track {flex:1;height:8px;border-radius:5px;background:var(--card2);overflow:hidden}
+.map-track i {display:block;height:100%;border-radius:5px}
+.map-expand {width:100%;min-height:44px;background:var(--card2);border-radius:12px;font-weight:700}
+.muscle-map>p.muted {margin-top:12px;font-size:13px;line-height:1.6}
+@media(max-width:370px){.muscle-map{padding:10px}.map-range button{padding:0 6px}.map-legend{font-size:12px}}

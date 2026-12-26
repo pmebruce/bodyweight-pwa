@@ -30,7 +30,7 @@ export function loadedPhase(name,t,kg){
   if(!phase || phase.k==='hold')return t;
   return warp(t,phase.a,phase.b,phase.k==='con' ? .112 : .043);
 }
-export function createNaturalRig(model){
+export function createNaturalRig(model,trainingMap=false){
   model.updateMatrixWorld(true);
   const aliases={pelvis:'Hips',spine_01:'Spine',spine_02:'Spine1',spine_03:'Spine2',neck_01:'Neck',head:'Head'};
   for(const [suffix,side] of [['l','Left'],['r','Right']])for(const [src,dst] of Object.entries({clavicle:'Shoulder',upperarm:'Arm',lowerarm:'ForeArm',hand:'Hand',middle_01:'HandMiddle1',thumb_01:'HandThumb1',thumb_02:'HandThumb2',thumb_03:'HandThumb3',thigh:'UpLeg',calf:'Leg',foot:'Foot',ball:'ToeBase'}))aliases[src+'_'+suffix]=side+dst;
@@ -1442,7 +1442,8 @@ export function createNaturalRig(model){
     o.castShadow=true;o.receiveShadow=true;o.frustumCulled=false;meshes.push(o);
     o.material=new T.MeshStandardMaterial({color:0xffffff,roughness:.83,metalness:0,vertexColors:true});
     const count=o.geometry.attributes.position.count,skinI=o.geometry.attributes.skinIndex,skinW=o.geometry.attributes.skinWeight;
-    const plain=new Float32Array(count*3),profiles=Object.fromEntries(Object.keys(MOTIONS).map(k=>[k,new Float32Array(count*3)]));
+    const regionVertices=trainingMap ? (o.userData.regionVertices={}) : null;
+    const plain=new Float32Array(count*3),profiles=Object.fromEntries((trainingMap?[]:Object.keys(MOTIONS)).map(k=>[k,new Float32Array(count*3)]));
     const skin=new T.Color(0xbd8d73),primary=new T.Color(0xff4938),secondary=new T.Color(0xf6ad45);
     const axes=o.skeleton.bones.map(bone=>{const a=bone.getWorldPosition(V()),child=bone.children.find(c=>c.isBone),b=child?child.getWorldPosition(V()):a.clone().add(V(0,-.1,0)),v=b.sub(a);return {name:bone.name,a,v,lenSq:Math.max(v.lengthSq(),1e-8)};});
     const segment=(p,re)=>{let weight=0,z=0,x=0;for(let k=0;k<4;k++){const bw=skinW.array[p.i*4+k],bone=axes[skinI.array[p.i*4+k]];if(!bw||!re.test(bone?.name||''))continue;weight+=bw;const {a,v,lenSq}=bone,t=T.MathUtils.clamp(((p.point.x-a.x)*v.x+(p.point.y-a.y)*v.y+(p.point.z-a.z)*v.z)/lenSq,0,1);z+=(a.z+v.z*t)*bw;x+=(a.x+v.x*t)*bw;}return {weight,z:z/Math.max(weight,1e-8),x:x/Math.max(weight,1e-8)};};
@@ -1469,7 +1470,12 @@ export function createNaturalRig(model){
       const forearm=segment(sample,/^lowerarm_/).weight>.55;
       const hipFlexors=trunk&&p.y>.86&&p.y<1.02&&Math.abs(p.x)<.19&&p.z>.02;
       const regions={quads,hamstrings,glutes,abductors,calves,adductors,chest,delts,frontDelt:frontDelts,triceps,abs,obliques,lats,lowerBack,traps,rearDelt,biceps,forearm,hipFlexors};
-      skin.toArray(plain,i*3);for(const [name,meta] of Object.entries(MOTIONS)){const main=meta.targets.p.some(key=>regions[key]),assist=meta.targets.s.some(key=>regions[key]);(main?primary:assist?secondary:skin).toArray(profiles[name],i*3);}
+      skin.toArray(plain,i*3);
+      if(regionVertices){
+        for(const key in regions)if(regions[key])(regionVertices[key]??=[]).push(i);
+        continue;
+      }
+      for(const [name,meta] of Object.entries(MOTIONS)){const main=meta.targets.p.some(key=>regions[key]),assist=meta.targets.s.some(key=>regions[key]);(main?primary:assist?secondary:skin).toArray(profiles[name],i*3);}
     }
     o.userData.muscleProfiles=profiles;o.userData.plainColors=plain;o.geometry.setAttribute('color',new T.BufferAttribute(plain.slice(),3));
   });
