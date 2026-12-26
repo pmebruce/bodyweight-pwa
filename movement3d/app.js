@@ -605,6 +605,8 @@ function paintLesson(){
 const prop=createProps(exercise);scene.add(prop);
 // Keep the actual grip bar opaque. Fade just the foreground upright when
 // it crosses the body in profile, including during free camera rotation.
+const wall=exercise==='wallsit'?prop.children[0]:null;
+if(wall)wall.material.transparent=true;
 const uprights=['pullup','chinup','scappull','invertedrow'].includes(exercise)?prop.children.filter(o=>o.geometry.type==='BoxGeometry'&&o.geometry.parameters.height>.85):[];
 for(const post of uprights){
   post.material=post.material.clone();
@@ -727,6 +729,11 @@ function view(){
   if(teaching&&focus&&rig){
     target.copy(limb(nearSide())[1]);
     distance=Math.max(.72/(.63*usable),.72/(.63*camera.aspect))+.15;
+  }
+  if(wall){
+    wall.material.opacity=T.MathUtils.smoothstep(Math.cos(yaw),-.42,-.02);
+    wall.material.depthWrite=wall.material.opacity===1;
+    wall.visible=wall.material.opacity>0;
   }
   for(const post of uprights){
     const near=post.position.x*Math.sin(yaw)>0;
