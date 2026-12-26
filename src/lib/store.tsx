@@ -1,3 +1,4 @@
+import type { Effort } from './adapt'
 import { writeDraft } from './draft'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { AppData, Plan, Settings, WeightEntry, WorkoutLog } from '../types'
@@ -75,6 +76,7 @@ interface Store {
   savePlan: (p: Plan) => void
   deletePlan: (id: string) => void
   saveWorkout: (log: WorkoutLog, weights: Record<string, WeightEntry>) => void
+  rateSet: (logId:string, exerciseId:string, row:number, effort?:Effort) => void
   deleteLog: (id: string) => void
   updateSettings: (s: Partial<Settings>) => void
   replaceAll: (d: AppData) => void
@@ -125,13 +127,27 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       return { ...d, history, weights }
     })
   }, [])
+  const rateSet = useCallback((logId:string, exerciseId:string, row:number, effort?:Effort) => {
+    setData(d=>{
+      const log=d.history.find(h=>h.id===logId)
+      const exercise=log?.exercises.find(e=>e.exerciseId===exerciseId)
+      if (!log || !exercise?.details?.[row]) return d
+      const details=exercise.details.map((set,i)=>i===row ? {...set,effort} : set)
+      const exercises=log.exercises.map(e=>e===exercise ? {...e,details} : e)
+      const history=d.history.map(h=>h===log ? {...h,exercises} : h)
+      const weights=d.weights?.[exerciseId]
+      if (!weights) return {...d,history}
+      const hold=details.some(s=>s.effort==='hard' || s.effort==='steady')
+      return {...d,history,weights:{...d.weights,[exerciseId]:weights.map(w=>w.at===log.finishedAt ? {...w,hold} : w)}}
+    })
+  }, [])
   const updateSettings = useCallback((s: Partial<Settings>) => setData((d) => ({ ...d, settings: { ...d.settings, ...s } })), [])
   const replaceAll = useCallback((nd: AppData) => { writeDraft(null); setData(sanitize(nd)) }, [])
   const clearAll = useCallback(() => { writeDraft(null); setData(emptyData()) }, [])
 
   const value = useMemo(
-    () => ({ data, plans, getPlan, savePlan, deletePlan, saveWorkout, deleteLog, updateSettings, replaceAll, clearAll }),
-    [data, plans, getPlan, savePlan, deletePlan, saveWorkout, deleteLog, updateSettings, replaceAll, clearAll],
+    () => ({ data, plans, getPlan, savePlan, deletePlan, saveWorkout, deleteLog, rateSet, updateSettings, replaceAll, clearAll }),
+    [data, plans, getPlan, savePlan, deletePlan, saveWorkout, deleteLog, rateSet, updateSettings, replaceAll, clearAll],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

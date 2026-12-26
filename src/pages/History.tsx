@@ -1,3 +1,4 @@
+import { effortNames } from '../lib/adapt'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useState } from 'react'
 import { useStore } from '../lib/store'
@@ -134,7 +135,7 @@ export default function History() {
                               <span>{EX_MAP[e.exerciseId]?.name ?? e.exerciseId}</span>
                               <span className="muted">
                                 {e.sets} 組 · {e.reps || e.details?.[0]?.timed === false ? `${e.reps} 下` : `${e.seconds} 秒`}
-              {e.details?.length && <small className="set-details">{e.details.map(d => `${d.set}組${d.side ?? ''} ${d.actual}/${d.target}`).join(' · ')}</small>}
+              {e.details?.length && <small className="set-details">{e.details.map(d => `${d.set}組${d.side ?? ''} ${d.actual}/${d.target}${d.effort?' '+effortNames[d.effort]:''}`).join(' · ')}</small>}
                               </span>
                             </li>
                           ))}

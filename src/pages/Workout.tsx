@@ -1,3 +1,5 @@
+import EffortPicker from '../components/EffortPicker'
+import { effortNames, type Effort } from '../lib/adapt'
 import { allowed, buildToday, readToday } from '../lib/today'
 import Progression from '../components/Progression'
 import { targetFor } from '../lib/progression'
@@ -63,6 +65,8 @@ export default function Workout({ planId }: { planId: string }) {
   const settings = data.settings
   const [saved] = useState(readDraft)
   const draft = saved?.plan.id === planId ? saved : null
+  const [effort,setEffort] = useState<Effort>()
+  const [revision,setRevision] = useState(0)
   const [actual, setActual] = useState<number | null>(null)
   const prep = draft?.prep ?? settings.prepSeconds
   const today = useMemo(() => readToday(planId)?.prefs, [planId])
@@ -116,6 +120,7 @@ export default function Workout({ planId }: { planId: string }) {
       const t = Date.now()
       const next = { index: i, visit: (activeStep.current?.visit ?? 0) + 1 }
       activeStep.current = next
+      setEffort(undefined)
       setActual(s.kind === 'work' && s.ex.cat !== 'db' ? s.reps ?? null : null)
       setDir(d)
       setPosition(next)
@@ -165,7 +170,7 @@ export default function Workout({ planId }: { planId: string }) {
         if (r.side === '左') left.add(pair)
         if (!r.side || (r.side === '右' && left.has(pair))) a.sets++
         a.details ??= []
-        a.details.push({ set: r.set, side: r.side, target: r.target, actual: r.timed ? r.seconds : r.reps, timed: r.timed })
+        a.details.push({ set: r.set, side: r.side, target: r.target, actual: r.timed ? r.seconds : r.reps, timed: r.timed, effort:r.effort, adapted:r.adapted })
         a.reps += r.reps
         a.seconds += Math.round(r.seconds)
         agg.set(r.exerciseId, a)
@@ -191,11 +196,12 @@ export default function Workout({ planId }: { planId: string }) {
       for (const result of res) {
         if (!result.weight) continue
         const { exerciseId, weight: { kg, actual, target } } = result
-        const weight = weights[exerciseId] ??= { at: t, kg: [], setReps: [], reps: target, done: true }
+        const weight = weights[exerciseId] ??= { at: t, kg: [], setReps: [], reps: target, done: true, hold:false }
         weight.kg.push(kg)
         weight.setReps.push(actual)
         weight.reps = Math.min(weight.reps, target)
         weight.done &&= actual >= target
+        weight.hold ||= result.effort==='steady' || result.effort==='hard'
       }
       for (const [id, weight] of Object.entries(weights)) {
         weight.done &&= weight.kg.length === plannedSets.get(id)
@@ -231,13 +237,15 @@ export default function Workout({ planId }: { planId: string }) {
     const reps = s.reps ? (actual ?? s.reps) : 0
     const target = s.seconds ?? s.reps ?? 0
     results.current.set(idx, {
+      effort,
+      adapted: !!plan?.items[s.workNo-1]?.adjustment && plan.items[s.workNo-1].exerciseId===s.ex.id,
       exerciseId: s.ex.id, side: s.side, set: s.set, workNo: s.workNo, timed: !!s.seconds, target,
       seconds,
       reps,
       weight: s.ex.cat === 'db' ? { kg: kgFor(s.ex.id), actual: s.seconds ?? reps, target } : undefined,
     })
     advance()
-  }, [steps, idx, position, paused, advance, kgSel, data.weights]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [steps, idx, position, paused, advance, kgSel, data.weights, effort, plan]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // main clock
   useEffect(() => {
@@ -288,7 +296,7 @@ export default function Workout({ planId }: { planId: string }) {
         plan, prep, swaps, index: idx, started: startedAt.current,
         elapsed: t - startedAt.current - pausedTotal.current,
         stepElapsed: t - stepStart.current, left: Math.max(0, endAt.current - t),
-        results: [...results.current], kg: kgSel, actual,
+        results: [...results.current], kg: kgSel, actual, effort,
       })
       if (!ok && !warned.current) {
         toast('無法暫存進度，請檢查裝置儲存空間')
@@ -304,7 +312,7 @@ export default function Workout({ planId }: { planId: string }) {
       window.removeEventListener('pagehide', save)
       document.removeEventListener('visibilitychange', save)
     }
-  }, [phase, position, prep, swaps, idx, plan, kgSel, actual, paused])
+  }, [phase, position, prep, swaps, idx, plan, kgSel, actual, effort, revision, paused])
 
   const start = async () => {
     if (activeStep.current !== null) return
@@ -317,6 +325,7 @@ export default function Workout({ planId }: { planId: string }) {
       setKgSel(draft.kg)
       enterStep(draft.index)
       setActual(draft.actual)
+      setEffort(draft.effort)
       stepStart.current = t - draft.stepElapsed
       if (endAt.current) endAt.current = t + draft.left
       setPhase('run')
@@ -392,6 +401,7 @@ export default function Workout({ planId }: { planId: string }) {
     )
 
   const step = steps[idx]
+  const previous = results.current.get(idx-1)
   const currentItem = step.kind === 'work' ? plan.items[step.workNo-1] : undefined
   const replaceRemaining = (next: Exercise) => {
     if (activeStep.current !== position || step.kind !== 'work' || step.side === '右' || !choosing) return
@@ -452,6 +462,14 @@ export default function Workout({ planId }: { planId: string }) {
         </AnimatePresence>
       </div>
 
+      {phase === 'run' && (step.kind === 'work'
+        ? <EffortPicker key={position.visit} label="這組" value={effort} change={setEffort} />
+        : previous && <EffortPicker key={position.visit} label={previous.side ? previous.side+'側' : '上組'}
+            value={previous.effort} change={v=>{
+              if (activeStep.current!==position) return
+              previous.effort=v
+              setRevision(n=>n+1)
+            }}/>)}
       {phase === 'run' && (
         <div className="wk-controls">
           {step.kind === 'work' && step.side !== '右' && (
@@ -731,6 +749,8 @@ function RestView({ kind, next, leftMs, frac, onAdd, onSkip }: { kind: 'rest' | 
 }
 
 function DoneView({ log, plan }: { log: WorkoutLog; plan: Plan }) {
+  const {data,rateSet}=useStore()
+  const saved=data.history.find(h=>h.id===log.id)
   useEffect(() => {
     if (!log.completed) return
     const opts = { zIndex: 2000, disableForReducedMotion: true }
@@ -781,16 +801,24 @@ function DoneView({ log, plan }: { log: WorkoutLog; plan: Plan }) {
         ))}
       </div>
       <motion.ul className="done-list" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.9 }}>
-        {log.exercises.map((e) => (
+        {(saved ?? log).exercises.map((e) => (
           <li key={e.exerciseId}>
             <span>{EX_MAP[e.exerciseId]?.name}</span>
             <span>
               {e.sets} 組 · {e.reps || e.details?.[0]?.timed === false ? `${e.reps} 下` : `${e.seconds} 秒`}
-              {e.details?.length && <small className="set-details">{e.details.map(d => `${d.set}組${d.side ?? ''} ${d.actual}/${d.target}`).join(' · ')}</small>}
+              {e.details?.length && <small className="set-details">{e.details.map(d => `${d.set}組${d.side ?? ''} ${d.actual}/${d.target}${d.effort?' '+effortNames[d.effort]:''}`).join(' · ')}</small>}
             </span>
           </li>
         ))}
       </motion.ul>
+      {saved && <details className="rate-review">
+        <summary>補填或修改每組難度</summary>
+        {saved.exercises.map(e=><div key={e.exerciseId}>
+          <strong>{EX_MAP[e.exerciseId]?.name}</strong>
+          {e.details?.map((d,i)=><EffortPicker key={i} label={d.set+'組'+(d.side??'')} value={d.effort}
+            change={v=>rateSet(log.id,e.exerciseId,i,v)}/>)}
+        </div>)}
+      </details>}
       <motion.div className="done-actions" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1 }}>
         <button className="btn light block" onClick={() => navigate('/history', { replace: true })}>
           查看紀錄

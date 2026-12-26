@@ -22,7 +22,7 @@ export function suggestKg(w: Record<string, WeightEntry[]> | undefined, id: stri
   if (!last) return { kg: START[id] ?? 5, up: false }
   const values=last.kg.filter(Number.isFinite).map(v=>normalizeKg(v))
   const base=values.length?Math.min(...values):START[id]??5
-  const eligible=base>0&&last.done&&values.length>0&&values.every(v=>v===base)&&Array.isArray(last.setReps)&&last.setReps.length===values.length&&last.setReps.every(v=>Number.isFinite(v)&&v>=last.reps)
+  const eligible=base>0&&!last.hold&&last.done&&values.length>0&&values.every(v=>v===base)&&Array.isArray(last.setReps)&&last.setReps.length===values.length&&last.setReps.every(v=>Number.isFinite(v)&&v>=last.reps)
   const kg=normalizeKg(base+(eligible?(base<10?1:2):0))
   return {kg,up:kg>base,last}
 }

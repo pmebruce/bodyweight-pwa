@@ -63,6 +63,24 @@ try {
   const dumbbell = { exerciseId: 'dbgoblet', sets: 2, reps: 8, rest: 0 }
   const timed = { exerciseId: 'dbfarmer', sets: 1, seconds: 2, rest: 0 }
   const cases = [
+    ['主觀難度隨續練保存，休息與結束可修改', [{...rep,sets:2,rest:60}], async page=>{
+      await button(page,'太輕鬆').tap()
+      await page.reload()
+      await button(page,'接續訓練').tap()
+      assert.equal(await button(page,'太輕鬆').getAttribute('aria-pressed'),'true')
+      await button(page,'完成這組').tap()
+      await page.getByRole('group',{name:'上組難度（選填）'}).waitFor()
+      await button(page,'剛剛好').tap()
+      await button(page,'跳過休息').tap()
+      await page.getByText('第 2 / 2 組',{exact:true}).waitFor()
+      assert.equal(await button(page,'剛剛好').getAttribute('aria-pressed'),'false')
+      await button(page,'完成這組').tap()
+      const data=await result(page,'訓練完成！',2,true)
+      assert.deepEqual(data.history[0].exercises[0].details.map(d=>d.effort),['steady',undefined])
+      await page.locator('.rate-review summary').tap()
+      await page.locator('.rate-review .effort').last().getByText('太困難').tap()
+      await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).history[0].exercises[0].details[1].effort==='hard',storageKey)
+    }],
     ['換動作選單停止倒數並能取消', [{exerciseId:'jack',sets:1,seconds:30,rest:0}], async page => {
       await button(page,'換動作').tap()
       await page.clock.setFixedTime(testTime+35000)

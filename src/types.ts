@@ -1,3 +1,5 @@
+import type { Adjustment, Effort } from './lib/adapt'
+
 export type Group = '上肢' | '核心' | '下肢' | '全身'
 export type DemoKey =
   | 'widepush' | 'inclinepush' | 'declinepush' | 'pikepush' | 'kneepush' | 'bulgarian' | 'sumosquat' | 'singlebridge' | 'singlecalf' | 'chinup' | 'scappull' | 'invertedrow'
@@ -31,6 +33,7 @@ export interface Exercise {
 }
 
 export interface PlanItem {
+  adjustment?: Adjustment
   exerciseId: string
   sets: number
   reps?: number
@@ -61,7 +64,7 @@ export interface WorkoutLog {
   sets: number
   reps: number
   exercises: { exerciseId: string; sets: number; reps: number; seconds: number
-    details?: { set: number; side?: '左' | '右'; actual: number; target: number; timed: boolean }[]
+    details?: { set: number; side?: '左' | '右'; actual: number; target: number; timed: boolean; effort?: Effort; adapted?: boolean }[]
   }[]
   kcal: number
   completed: boolean
@@ -105,5 +108,6 @@ export interface WeightEntry {
   at: number
   kg: number[]
   reps: number
+  hold?: boolean
   done: boolean
 }

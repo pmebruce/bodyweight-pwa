@@ -1,3 +1,4 @@
+import { adapt } from './adapt'
 import { EX_MAP } from '../data/exercises'
 import type { DemoKey, Exercise, Plan, PlanItem, WorkoutLog } from '../types'
 import { planEstimate } from './stats'
@@ -23,7 +24,7 @@ export function todayId(p: Today, time: number, variation: number) {
   return ['today',p.minutes,p.energy,+p.dumbbells,+p.quiet,time,variation].join(':')
 }
 export function readToday(id: string) {
-  const m = /^today:(5|10|15|20|30):([012]):([01]):([01]):(\d{13}):(\d{1,6})$/.exec(id)
+  const m = /^today:(5|10|15|20|30):([012]):([01]):([01]):(\d{13}):(\d{1,6})(?::base)?$/.exec(id)
   if (!m) return
   const prefs: Today = { minutes:+m[1] as Today['minutes'], energy:+m[2] as Today['energy'], dumbbells:m[3]==='1', quiet:m[4]==='1' }
   return {prefs, time:+m[5], variation:+m[6]}
@@ -92,6 +93,7 @@ export function buildToday(id: string, history: WorkoutLog[], prep: number): Pla
       if (!fits()) it.sets--
     }
   }
+  if (!id.endsWith(':base')) adapt(plan,history,time,light,p.minutes*60-prep)
   const heavy = [...groups].sort((a,b)=>b[1]-a[1])[0]?.[0]
   plan.description = heavy
     ? '近 72 小時以' + heavy + '訓練較多，優先挑選較少做的動作。'

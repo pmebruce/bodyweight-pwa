@@ -10,6 +10,7 @@ import Icon from './Icon'
 
 export default function TodayCard() {
   const {data,updateSettings} = useStore()
+  const [original,setOriginal] = useState(false)
   const [time] = useState(Date.now)
   const [variation,setVariation] = useState(0)
   const [energy,setEnergy] = useState<Today['energy']>(1)
@@ -18,7 +19,10 @@ export default function TodayCard() {
     minutes: durations.find(n=>n===todayMinutes) ?? initialToday.minutes,
     energy, dumbbells: todayDb===true, quiet: todayQuiet===true,
   }
-  const plan=buildToday(todayId(prefs,time,variation),data.history,prepSeconds)!
+  const id=todayId(prefs,time,variation)
+  const suggested=buildToday(id,data.history,prepSeconds)!
+  const changes=suggested.items.filter(i=>i.adjustment)
+  const plan=original && changes.length ? buildToday(id+':base',data.history,prepSeconds)! : suggested
   const est=planEstimate(plan)
   return <section className="card today" aria-label="今日智慧課表">
     <div className="today-head">
@@ -44,12 +48,23 @@ export default function TodayCard() {
       <div className="today-fig"><ExerciseFigure demo={EX_MAP[plan.items[1].exerciseId].demo}/></div>
     </div>
     <p className="today-why">{plan.description}</p>
+    {changes.length>0 && <aside className="adaptive">
+      <div><strong>{original?'已保留原目標':'個人化目標'}</strong>
+        <button onClick={()=>setOriginal(v=>!v)}>{original?'採用建議':'保留原目標'}</button>
+      </div>
+      {changes.map(item=>{
+        const a=item.adjustment!
+        return <p key={item.exerciseId}><b>{EX_MAP[item.exerciseId].name} · {a.from} → {a.to} {item.seconds?'秒':'下'}</b>
+          <small>{original?'未套用 · ':''}{a.why}</small></p>
+      })}
+    </aside>}
     <details>
       <summary>查看課表與休息時間</summary>
       {plan.items.map((it,i)=><div className="today-item" key={it.exerciseId}>
         <span>{EX_MAP[it.exerciseId].name}<small>{it.sets} 組 × {itemTarget(it)}</small></span>
         <small>{i===plan.items.length-1 && it.sets===1?'結束':(i===plan.items.length-1?'組間':'休息')+' '+it.rest+' 秒'}</small>
       </div>)}
+      <p className="muted">除暖身外，參考近 28 天同動作的實做與難度。連續兩次完整達標且每組都太輕鬆，才考慮增加。疲累時不增加次數或秒數。</p>
       <p className="muted">含準備 {prepSeconds} 秒、休息和換邊。每下估 3 秒，實際時間依速度及換動作調整。</p>
     </details>
     <button className="btn primary block" onClick={()=>navigate('/workout/'+plan.id)}><Icon name="play" size={18}/>開始今日訓練</button>

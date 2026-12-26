@@ -1,7 +1,10 @@
+import type { Effort } from './adapt'
 import type { Plan } from '../types'
 import { EX_MAP } from '../data/exercises'
 
 export interface Result {
+  effort?: Effort
+  adapted?: boolean
   exerciseId: string
   seconds: number
   reps: number
@@ -13,6 +16,7 @@ export interface Result {
   weight?: { kg: number; actual: number; target: number }
 }
 export interface Draft {
+  effort?: Effort
   plan: Plan
   swaps?: Record<string,string>
   prep: number

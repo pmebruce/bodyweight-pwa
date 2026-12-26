@@ -19,6 +19,22 @@ try {
   })
   const tap=name=>p.getByRole('button',{name,exact:true}).tap()
   await p.goto(url)
+  await p.evaluate(()=>{
+    const d=JSON.parse(localStorage.getItem('bwfit:data:v1'))
+    const t=Date.now()-4*86400000
+    d.history=[{id:'past',planName:'測試',startedAt:t-30000,finishedAt:t,completed:true,totalSeconds:30,kcal:5,
+      exercises:[{exerciseId:'squat',sets:1,reps:7,details:[{set:1,actual:7,target:10,timed:false}]}]}]
+    localStorage.setItem('bwfit:data:v1',JSON.stringify(d))
+  })
+  await p.reload()
+  await p.locator('.adaptive').getByText(/深蹲.*10 → 7/).waitFor()
+  await tap('保留原目標')
+  await tap('開始今日訓練')
+  await p.locator('.wk-ready-list li').filter({hasText:'深蹲'}).getByText(/10 下/).waitFor()
+  await p.goto(url+'#/')
+  await tap('開始今日訓練')
+  await p.locator('.wk-ready-list li').filter({hasText:'深蹲'}).getByText(/7 下/).waitFor()
+  await p.goto(url+'#/')
   await tap('5 分')
   await tap('疲累')
   await tap('安靜模式')
