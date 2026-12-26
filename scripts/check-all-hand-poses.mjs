@@ -3,7 +3,7 @@ const root=new URL('../public/movement3d/',import.meta.url).pathname,raw=zlib.gu
 // Limits on relative skin rotation, in degrees. Deep curls require more
 // flexion than a press. Include the previous elbow-collapse poses.
 const elbowLimit={skihop:55,dbtricep:125,bicycle:100,dbpress:110,dbbridge:100,
- burpee:95,sidebend:100,pullup:115,dbcurl:125,dbgoblet:128};
+ burpee:95,sidebend:100,chinup:124,pullup:115,dbcurl:125,dbgoblet:128};
 for(const name of Object.keys(MOTIONS)){
  rig.setExercise(name);const motion=createMotion(name);let maxBend=0,maxStep=0,previous,fistChecks=0,contactChecks=0;
  for(let i=0;i<128;i++){
@@ -14,6 +14,13 @@ for(const name of Object.keys(MOTIONS)){
     const delta=b=>b.getWorldQuaternion(new T.Quaternion()).multiply(rig.rest.get(b).wq.clone().invert());
     const rotation=delta(h.upper).angleTo(delta(h.lower))*180/Math.PI;
     assert(rotation<elbowLimit[name],name+' elbow rotation '+rotation+' at '+t);
+    if(name==='chinup'){
+     const pos=bone=>bone.getWorldPosition(new T.Vector3());
+     const elbow=pos(h.lower);
+     assert(elbow.z>pos(h.upper).z && wrist.y-elbow.y>.23,'chin-up elbow flipped at '+t);
+     assert(wrist.distanceTo(new T.Vector3(h.s*.204,1.989,.014))<.002,'chin-up grip slipped');
+     assert(bend<.44,'chin-up wrist bent at '+t);
+    }
     if(name==='dbbridge'){
      const hip=rig.bones.Hips.getWorldPosition(new T.Vector3());
      const elbow=h.lower.getWorldPosition(new T.Vector3());

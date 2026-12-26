@@ -9,5 +9,13 @@ export function createProps(exercise){const group=new T.Group(),material=new T.M
    box(0,.939,-.27,1.24,.04,.04);
    for(const x of [-.6,.6]){box(x,.46,-.27,.044,.92,.044);box(x,.025,-.27,.1,.05,.65);}
  }
- if(['chinup','scappull','pullup'].includes(exercise)){box(0,2.075,0,1.36,.045,.045);for(const x of [-.66,.66]){box(x,1.025,0,.045,2.05,.045);box(x,.025,0,.10,.05,.70);}}
+ if(['chinup','scappull','pullup'].includes(exercise)){
+   if(exercise==='chinup'){
+     const bar=new T.Mesh(new T.CylinderGeometry(.016,.016,1.36,24),material);
+     bar.rotation.z=Math.PI/2;
+     bar.position.y=2.075;
+     bar.castShadow=bar.receiveShadow=true;
+     group.add(bar);
+   }else box(0,2.075,0,1.36,.045,.045);
+   for(const x of [-.66,.66]){box(x,exercise==='chinup'?1.0375:1.025,0,.045,exercise==='chinup'?2.075:2.05,.045);box(x,.025,0,.10,.05,.70);}}
  group.updateMatrixWorld(true);return group;}

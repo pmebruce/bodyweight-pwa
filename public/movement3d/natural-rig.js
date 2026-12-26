@@ -107,6 +107,12 @@ export function createNaturalRig(model,trainingMap=false){
     }
     const index=[...rest.keys()].find(b=>b.name==='index_02'+suffix),thumb=bones[h.side+'HandThumb1'];
     const target=world(index).addScaledVector(palm,.012);
+    if(exercise==='chinup'){
+      // Close the thumb under the bar, opposite the curled fingers.
+      orientSegment(h.side+'HandThumb1',h.side+'HandThumb2',V(-h.s*.55,.28,-1),palm);
+      orientSegment(h.side+'HandThumb2',h.side+'HandThumb3',V(-h.s*.65,.92,-.32),palm);
+      return;
+    }
     orientSegment(h.side+'HandThumb1',h.side+'HandThumb2',target.sub(world(thumb)),palm);
     const tip=[...rest.keys()].find(b=>b.name==='index_03'+suffix);
     orientSegment(h.side+'HandThumb2',h.side+'HandThumb3',world(tip).addScaledVector(palm,.018).sub(world(bones[h.side+'HandThumb2'])),palm);
@@ -575,17 +581,21 @@ export function createNaturalRig(model,trainingMap=false){
     const set=scap?ss(u,0,1):ss(u,0,.43),pull=scap?0:ss(u,.09,1),reach=ss(pull,.68,1);
     const back=ss(pull,0,.46);
     const y=(scap?.935:.939)+(scap?.044:.069)*set+.505*pull;
-    rootAt(V(0,y,-.057-.102*back+.014*reach),V(0,1,0));
+    const clearance=chin ? .082*ss(pull,0,.36)-.038*reach : 0;
+    rootAt(V(0,y,-.057-.102*back+.014*reach-clearance),V(0,1,0));
     spinePitch(-.038-.146*back+.062*reach,-.12-.09*back+.17*reach);
     for(const h of hands){
       const {side,s}=h;
       collarMove(h,.35-(chin?.047*(1-pull):0)-(scap?.25:.21)*set-.19*pull,.08-.14*pull);
-      h.target.set(s*(chin?.204:.29),1.989,-.02);
-      solve(h,h.target,V(s*(chin?.22:.72-.35*pull),-.92*pull,chin?-.78:-.43),side+'Arm',side+'ForeArm',side+'Hand');
+      // Supinated grip: the palm wraps from the far side of the bar.
+      // Keep the elbow pole forward throughout the return, away from
+      // the shoulder-to-wrist axis where the IK plane used to flip.
+      h.target.set(s*(chin?.204:.29),1.989,chin?.014:-.02);
+      solve(h,h.target,chin?V(s*.13,-pull,.95):V(s*(.72-.35*pull),-.92*pull,-.43),side+'Arm',side+'ForeArm',side+'Hand');
       resetDigits(h);
       const fore=world(h.end).sub(world(h.lower)).normalize(),palm=V(0,0,chin?-1:1);
       orientSegment(side+'ForeArm',side+'Hand',fore,palm);
-      orientSegment(side+'Hand',side+'HandMiddle1',V(0,1,0),palm);
+      orientSegment(side+'Hand',side+'HandMiddle1',V(0,1,chin?.09:0),palm);
       closeFist(h,palm);
     }
     // Allow a small passive change in knee flexion with no leg kick.
@@ -1218,7 +1228,7 @@ export function createNaturalRig(model,trainingMap=false){
       const fore=world(h.end).sub(world(h.lower)).normalize();
       const q=h.lower.getWorldQuaternion(new T.Quaternion());
       const delta=q.clone().multiply(rest.get(h.lower).wq.clone().invert());
-      if(exercise==='dbcurl'||exercise==='dbgoblet'||exercise==='sidebend'){
+      if(exercise==='chinup'||exercise==='dbcurl'||exercise==='dbgoblet'||exercise==='sidebend'){
         const aligned=axis(h.side+'Arm',h.side+'ForeArm').applyQuaternion(delta);
         const swing=new T.Quaternion().setFromUnitVectors(aligned,upper);
         rotateWorld(h.upper,swing.multiply(delta).multiply(rest.get(h.upper).wq));
