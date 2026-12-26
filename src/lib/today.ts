@@ -1,0 +1,100 @@
+import { EX_MAP } from '../data/exercises'
+import type { DemoKey, Exercise, Plan, PlanItem, WorkoutLog } from '../types'
+import { planEstimate } from './stats'
+
+export const durations = [5, 10, 15, 20, 30] as const
+export const energyLabels = ['疲累', '普通', '充沛'] as const
+export interface Today {
+  minutes: typeof durations[number]
+  energy: 0 | 1 | 2
+  dumbbells: boolean
+  quiet: boolean
+}
+export const initialToday: Today = {minutes:15, energy:1, dumbbells:false, quiet:false}
+
+const equipment = new Set(['inclinepush','declinepush','bulgarian','dips','chinup','pullup','scappull','invertedrow','wallsit'])
+const impact = new Set(['jack','highknees','buttkick','skihop','burpee','jumpsquat','climber'])
+export function allowed(ex: Exercise, prefs: Today) {
+  return !equipment.has(ex.id) && (prefs.dumbbells || ex.cat !== 'db') &&
+    (!prefs.quiet || !impact.has(ex.id)) && ex.difficulty <= (prefs.energy === 0 ? 1 : 2)
+}
+
+export function todayId(p: Today, time: number, variation: number) {
+  return ['today',p.minutes,p.energy,+p.dumbbells,+p.quiet,time,variation].join(':')
+}
+export function readToday(id: string) {
+  const m = /^today:(5|10|15|20|30):([012]):([01]):([01]):(\d{13}):(\d{1,6})$/.exec(id)
+  if (!m) return
+  const prefs: Today = { minutes:+m[1] as Today['minutes'], energy:+m[2] as Today['energy'], dumbbells:m[3]==='1', quiet:m[4]==='1' }
+  return {prefs, time:+m[5], variation:+m[6]}
+}
+
+export function buildToday(id: string, history: WorkoutLog[], prep: number): Plan | undefined {
+  const config = readToday(id)
+  if (!config) return
+  const {prefs:p,time,variation} = config
+  const recent = new Map<string,number>()
+  const groups = new Map<string,number>()
+  for (const log of history) {
+    const age = time - (log.finishedAt || log.startedAt)
+    if (age < 0 || age > 72*3600000 || !Array.isArray(log.exercises)) continue
+    for (const entry of log.exercises) {
+      const ex = EX_MAP[entry.exerciseId]
+      if (!ex || !(entry.reps || entry.seconds)) continue
+      const load = Math.max(1,entry.sets || 1) * (age < 24*3600000 ? 2 : 1)
+      recent.set(ex.id,(recent.get(ex.id) ?? 0) + load)
+      groups.set(ex.group,(groups.get(ex.group) ?? 0) + load)
+    }
+  }
+  const light = p.energy === 0
+  const rest = [35,25,20][p.energy]
+  const items: PlanItem[] = []
+  const plan: Plan = {id, items, hue:160, name:['輕鬆活動','全身均衡','活力循環'][p.energy] + (p.dumbbells ? ' · 啞鈴' : ' · 徒手'), description:''}
+  const fits = () => planEstimate(plan).seconds + prep <= p.minutes*60
+  const take = (pool: DemoKey[], warm=false, requireDb=false) => {
+    const options = pool.map(k=>EX_MAP[k]).filter(e=>allowed(e,p) && (!requireDb || e.cat==='db') && !items.some(it=>it.exerciseId===e.id))
+    const score = (e:Exercise) => (recent.get(e.id) ?? 0)*10 +
+      (e.difficulty===2 ? [0,1,-1][p.energy] : 0)
+    const shift = variation % Math.max(1,options.length)
+    const ex = [...options.slice(shift),...options.slice(0,shift)].sort((a,b)=>score(a)-score(b))[0]
+    if (!ex) return
+    const item:PlanItem = {exerciseId:ex.id, sets:1, rest:warm ? 15 : rest}
+    if (ex.type==='time') item.seconds = warm ? (p.minutes===5 ? 30 : 45) : Math.min(ex.defaultSeconds ?? 30,[20,30,40][p.energy])
+    else item.reps = Math.min(ex.defaultReps ?? 10,[6,10,12][p.energy])
+    items.push(item)
+    if (!fits()) items.pop()
+  }
+  take(['march','stepjack','steptouch','armcircle'],true)
+  const slots: {group:string; pool:DemoKey[]}[] = [
+    {group:'下肢',pool:['squat','bridge','sumosquat','lunge','dbgoblet','dbbridge','dbcalf']},
+    {group:'上肢',pool:['kneepush','pushup','widepush','dbfloorpress','dbrow','dbhammer','punch']},
+    {group:'核心',pool:['plank','birddog','crunch','bicycle','superman']},
+  ]
+  slots.sort((a,b)=>(groups.get(a.group) ?? 0)-(groups.get(b.group) ?? 0))
+  for (const slot of slots) take(slot.pool,false,p.dumbbells && slot.group!=='核心')
+  if (p.minutes>=10) {
+    take(light ? ['steptouch','stepjack','punch','march'] : ['jack','stepjack','highknees','kickclap','sidecrunch'])
+    take(['bridge','dbbridge','singlebridge','squat','singlecalf','sideleg'])
+  }
+  if (p.minutes>=15) {
+    take(p.dumbbells ? ['dbrow','dbhammer','dbcurl','dblateral'] : ['uppercut','punch','armcircle'])
+    take(['birddog','sideplank','crunch','superman'])
+  }
+  if (p.minutes>=20) {
+    take(['sideleg','sidelunge','sidebend','hula'])
+    take(['plank','crunch','birddog','superman','bicycle'])
+  }
+  // Fill the budget one set per exercise per pass. Keep the warm-up single.
+  for (let round=2;round<=4;round++) {
+    for (const it of items.slice(1)) {
+      if (it.sets!==round-1 || (EX_MAP[it.exerciseId].cat==='aero' && round>2)) continue
+      it.sets++
+      if (!fits()) it.sets--
+    }
+  }
+  const heavy = [...groups].sort((a,b)=>b[1]-a[1])[0]?.[0]
+  plan.description = heavy
+    ? '近 72 小時以' + heavy + '訓練較多，優先挑選較少做的動作。'
+    : '近 72 小時沒有訓練紀錄，先從暖身、上下肢與核心開始。'
+  return plan
+}

@@ -1,0 +1,57 @@
+import { useState } from 'react'
+import { buildToday, durations, energyLabels, initialToday, todayId, type Today } from '../lib/today'
+import { itemTarget } from '../lib/plan'
+import { planEstimate } from '../lib/stats'
+import { navigate } from '../lib/router'
+import { useStore } from '../lib/store'
+import { EX_MAP } from '../data/exercises'
+import ExerciseFigure from './ExerciseFigure'
+import Icon from './Icon'
+
+export default function TodayCard() {
+  const {data,updateSettings} = useStore()
+  const [time] = useState(Date.now)
+  const [variation,setVariation] = useState(0)
+  const [energy,setEnergy] = useState<Today['energy']>(1)
+  const {todayMinutes, todayDb, todayQuiet, prepSeconds} = data.settings
+  const prefs:Today = {
+    minutes: durations.find(n=>n===todayMinutes) ?? initialToday.minutes,
+    energy, dumbbells: todayDb===true, quiet: todayQuiet===true,
+  }
+  const plan=buildToday(todayId(prefs,time,variation),data.history,prepSeconds)!
+  const est=planEstimate(plan)
+  return <section className="card today" aria-label="今日智慧課表">
+    <div className="today-head">
+      <h2>今日智慧課表</h2>
+      <button onClick={()=>setVariation(v=>(v+1)%1000)}>換一套 ↻</button>
+    </div>
+    <div className="today-row" role="group" aria-label="可用時間">
+      {durations.map(n=><button key={n} aria-pressed={prefs.minutes===n} onClick={()=>updateSettings({todayMinutes:n})}>{n} 分</button>)}
+    </div>
+    <div className="today-row" role="group" aria-label="今天的體力">
+      <span>體力</span>
+      {energyLabels.map((s,i)=><button key={s} aria-pressed={energy===i} onClick={()=>setEnergy(i as Today['energy'])}>{s}</button>)}
+    </div>
+    <div className="today-row">
+      <button aria-pressed={prefs.dumbbells} onClick={()=>updateSettings({todayDb:!prefs.dumbbells})}>{prefs.dumbbells?'✓ ':''}加入啞鈴</button>
+      <button aria-pressed={prefs.quiet} onClick={()=>updateSettings({todayQuiet:!prefs.quiet})}>{prefs.quiet?'✓ ':''}安靜模式</button>
+    </div>
+    <div className="today-result" aria-live="polite">
+      <div><h3>{plan.name}</h3>
+        <p>約 {Math.ceil((est.seconds+prepSeconds)/60)} 分鐘 · {plan.items.length} 動作 · {est.sets} 組</p>
+        {prefs.quiet && <p>無跳躍 · 靜音 · 無震動</p>}
+      </div>
+      <div className="today-fig"><ExerciseFigure demo={EX_MAP[plan.items[1].exerciseId].demo}/></div>
+    </div>
+    <p className="today-why">{plan.description}</p>
+    <details>
+      <summary>查看課表與休息時間</summary>
+      {plan.items.map((it,i)=><div className="today-item" key={it.exerciseId}>
+        <span>{EX_MAP[it.exerciseId].name}<small>{it.sets} 組 × {itemTarget(it)}</small></span>
+        <small>{i===plan.items.length-1 && it.sets===1?'結束':(i===plan.items.length-1?'組間':'休息')+' '+it.rest+' 秒'}</small>
+      </div>)}
+      <p className="muted">含準備 {prepSeconds} 秒、休息和換邊。每下估 3 秒，實際時間依速度及換動作調整。</p>
+    </details>
+    <button className="btn primary block" onClick={()=>navigate('/workout/'+plan.id)}><Icon name="play" size={18}/>開始今日訓練</button>
+  </section>
+}

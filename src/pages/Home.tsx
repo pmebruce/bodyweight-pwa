@@ -1,13 +1,13 @@
 import { readDraft } from '../lib/draft'
 import { motion } from 'framer-motion'
 import { useStore } from '../lib/store'
-import { computeStats, planEstimate } from '../lib/stats'
+import { computeStats } from '../lib/stats'
 import { greeting, weekdayLabel } from '../lib/format'
 import { navigate } from '../lib/router'
-import PlanCard, { planGradient } from '../components/PlanCard'
-import ExerciseFigure from '../components/ExerciseFigure'
+import PlanCard from '../components/PlanCard'
+import TodayCard from '../components/TodayCard'
 import Icon from '../components/Icon'
-import { EX_MAP } from '../data/exercises'
+
 
 export default function Home() {
   const { data, plans } = useStore()
@@ -15,11 +15,6 @@ export default function Home() {
   const stats = computeStats(data.history)
   const goal = Math.max(1, data.settings.weeklyGoal)
   const pct = Math.min(1, stats.weekCount / goal)
-  // suggest: rotate through plans based on the last workout
-  const last = data.history[0]
-  const lastIdx = last ? plans.findIndex((p) => p.id === last.planId) : -1
-  const suggested = plans[(lastIdx + 1) % plans.length] ?? plans[0]
-  const est = planEstimate(suggested)
   const aero = plans.filter((p) => p.kind === 'aero')
   const fit = plans.filter((p) => !p.kind)
   const db = plans.filter((p) => p.kind === 'db')
@@ -42,28 +37,7 @@ export default function Home() {
         接續訓練 · {draft.plan.name} ›
       </button>}
 
-      <motion.section
-        className="hero"
-        style={{ background: planGradient(suggested.hue) }}
-        initial={{ opacity: 0, scale: 0.96 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ type: 'spring', stiffness: 260, damping: 24 }}
-      >
-        <div className="hero-glow" />
-        <div className="hero-text">
-          <span className="chip light">今日推薦</span>
-          <h2>{suggested.name}</h2>
-          <p>
-            約 {est.minutes} 分鐘 · {suggested.items.length} 個動作
-          </p>
-          <motion.button className="btn hero-btn" whileTap={{ scale: 0.94 }} onClick={() => navigate(`/workout/${suggested.id}`)}>
-            <Icon name="play" size={18} /> 開始訓練
-          </motion.button>
-        </div>
-        <div className="hero-fig">
-          <ExerciseFigure demo={EX_MAP[suggested.items[0]?.exerciseId]?.demo ?? 'jack'} />
-        </div>
-      </motion.section>
+      <TodayCard />
 
       <motion.section className="card week-card" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.08 }}>
         <div className="goal-ring">

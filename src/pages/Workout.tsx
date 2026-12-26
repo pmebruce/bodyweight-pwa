@@ -1,3 +1,4 @@
+import { allowed, buildToday, readToday } from '../lib/today'
 import Progression from '../components/Progression'
 import { targetFor } from '../lib/progression'
 import { AnimatePresence, motion, useIsPresent } from 'framer-motion'
@@ -64,7 +65,8 @@ export default function Workout({ planId }: { planId: string }) {
   const draft = saved?.plan.id === planId ? saved : null
   const [actual, setActual] = useState<number | null>(null)
   const prep = draft?.prep ?? settings.prepSeconds
-  const plan = useMemo(() => draft?.plan ?? resolvePlan(planId, plans, settings), [planId, draft]) // eslint-disable-line react-hooks/exhaustive-deps
+  const today = useMemo(() => readToday(planId)?.prefs, [planId])
+  const plan = useMemo(() => draft?.plan ?? buildToday(planId, data.history, prep) ?? resolvePlan(planId, plans, settings), [planId, draft]) // eslint-disable-line react-hooks/exhaustive-deps
   const [swaps, setSwaps] = useState<Record<string,string>>(draft?.swaps ?? {})
   const [choosing, setChoosing] = useState(false)
   const { steps, totalWork } = useMemo(() => (plan ? buildSteps(plan, prep, swaps) : { steps: [], totalWork: 0 }), [plan, prep, swaps])
@@ -90,7 +92,7 @@ export default function Workout({ planId }: { planId: string }) {
   const results = useRef<Map<number, Result>>(new Map())
   const wake = useRef(new WakeLockKeeper())
   const cfg = useRef(settings)
-  cfg.current = settings
+  cfg.current = today?.quiet ? {...settings, sound:false, voice:false, vibrate:false} : settings
 
   const say = (t: string) => cfg.current.voice && speak(t)
   const tone = (f: number, ms = 120) => cfg.current.sound && beep(f, ms)
@@ -436,7 +438,7 @@ export default function Workout({ planId }: { planId: string }) {
 
       <div className="wk-stage">
         <AnimatePresence custom={dir} initial={false}>
-          {phase === 'ready' && <ReadyView key="ready" plan={plan} continuing={!!draft} onStart={start} />}
+          {phase === 'ready' && <ReadyView key="ready" plan={plan} prep={prep} continuing={!!draft} onStart={start} />}
           {phase === 'run' && (
             <WorkoutStep key={position.visit} direction={dir}>
               {step.kind === 'work' ? (
@@ -485,7 +487,7 @@ export default function Workout({ planId }: { planId: string }) {
       <Sheet open={choosing} title="換動作" onClose={() => { setChoosing(false); resume() }}>
         {step.kind === 'work' && currentItem && <>
           <p style={{marginTop:0}}>已暫停。點選後從本組重新開始，套用到這個動作剩下的 {step.sets-step.set+1} 組。已完成的紀錄與原課表會保留。</p>
-          <Progression ex={step.ex} item={currentItem} select={replaceRemaining} />
+          <Progression filter={today ? ex => allowed(ex,today) : undefined} ex={step.ex} item={currentItem} select={replaceRemaining} />
           <button className="btn block swap-cancel" onClick={() => { setChoosing(false); resume() }}>繼續原動作</button>
         </>}
       </Sheet>
@@ -563,7 +565,8 @@ function WorkoutStep({ direction, children }: { direction: number; children: Rea
   )
 }
 
-function ReadyView({ plan, onStart, continuing }: { continuing: boolean; plan: Plan; onStart: () => void }) {
+function ReadyView({ plan, onStart, continuing, prep }: { prep:number; continuing: boolean; plan: Plan; onStart: () => void }) {
+  const today = readToday(plan.id)?.prefs
   const est = planEstimate(plan)
   const first = EX_MAP[plan.items[0].exerciseId]
   return (
@@ -573,10 +576,10 @@ function ReadyView({ plan, onStart, continuing }: { continuing: boolean; plan: P
       </div>
       <h1 className="wk-name">準備好了嗎？</h1>
       <p className="wk-sub">
-        約 {est.minutes} 分鐘 · {plan.items.length} 個動作 · {est.sets} 組
+        約 {today ? Math.ceil((est.seconds+prep)/60) : est.minutes} 分鐘 · {plan.items.length} 個動作 · {est.sets} 組
       </p>
       <ul className="wk-ready-list">
-        {plan.items.slice(0, 6).map((it, i) => (
+        {plan.items.slice(0, today ? plan.items.length : 6).map((it, i) => (
           <li key={i}>
             <span>{EX_MAP[it.exerciseId]?.name}</span>
             <span>
@@ -584,12 +587,12 @@ function ReadyView({ plan, onStart, continuing }: { continuing: boolean; plan: P
             </span>
           </li>
         ))}
-        {plan.items.length > 6 && <li className="more">還有 {plan.items.length - 6} 個動作…</li>}
+        {!today && plan.items.length > 6 && <li className="more">還有 {plan.items.length - 6} 個動作…</li>}
       </ul>
       <motion.button className="wk-start" onClick={onStart} whileTap={{ scale: 0.92 }} animate={{ boxShadow: ['0 0 0 0 rgba(255,255,255,.35)', '0 0 0 22px rgba(255,255,255,0)'] }} transition={{ repeat: Infinity, duration: 1.6 }}>
         <Icon name="play" size={26} /> {continuing ? "接續訓練" : "開始"}
       </motion.button>
-      <p className="wk-hint">建議開啟聲音；把手機放在看得到的地方</p>
+      <p className="wk-hint">{today?.quiet ? '安靜模式已開啟，請看畫面倒數' : '建議開啟聲音，把手機放在看得到的地方'}</p>
     </motion.div>
   )
 }

@@ -562,3 +562,22 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .wk-controls:has(.path-switch) { gap:clamp(6px,3vw,20px) }
 .swap-cancel { position:sticky; bottom:0; background:var(--card2); color:var(--text) }
 .workout > .sheet-root { position:absolute; z-index:1000 }
+
+.today { margin-bottom:18px; padding:16px; }
+.today-head,.today-row,.today-result,.today-item {display:flex;align-items:center;justify-content:space-between;gap:6px}
+.today-head h2 {font-size:21px;font-weight:800}
+.today-head button {color:var(--text);font-weight:650;font-size:15px;min-height:42px;padding:0 4px}
+.today-row {margin:8px 0}
+.today-row span {font-weight:600;font-size:15px;margin:0 6px}
+.today-row button {flex:1;min-height:44px;font-size:15px;font-weight:650;background:var(--card2);color:var(--text);border-radius:12px;padding:4px 0}
+.today-row button[aria-pressed=true] {background:#305e50;color:white}
+.today-result {background:linear-gradient(112deg,#183d36,#356454);border-radius:16px;color:white;padding:0 10px 0 16px;margin:14px 0 10px;overflow:hidden}
+.today-result h3 {font-size:20px;font-weight:800}
+.today-result p {margin-top:5px;font-size:14px}
+.today-fig {height:106px;width:90px;flex:none;display:grid;place-items:center;background:radial-gradient(ellipse,#d4f8e555,transparent 70%)}
+.today-why,.today details p {font-size:14px;line-height:1.55;margin:8px 0}
+.today summary {padding:12px 0;font-weight:650;cursor:pointer;font-size:15px}
+.today-item {border-top:1px solid var(--line);padding:9px 0;font-weight:650}
+.today-item small {display:block;font-size:14px;font-weight:500;margin-top:3px}
+.today .btn {margin-top:6px}
+@media(max-width:360px){.today{padding:12px}.today-fig{width:62px}.today-result h3{font-size:18px}.today-row button{font-size:14px}}
