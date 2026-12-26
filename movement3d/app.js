@@ -1,3 +1,4 @@
+import {paintTrainingMap,pickMuscle} from './training-map.js';
 import {armCirclePhase,lessons,stages,joints as jointsByName} from './lessons.js';
 import {createShapeDriver,belly,performanceAt,effortTime} from './muscle-shape.js';
 import * as T from './assets/three.module.js';
@@ -16,14 +17,20 @@ import {normalizeKg} from './weight-range.js';
 import {cameraPresets,cameraDistance} from './camera-presets.js';
 const $=id=>document.getElementById(id),params=new URLSearchParams(location.search),exercise=params.get('exercise'),meta=MOTIONS[exercise];
 const portraitPreview=params.get('preview')==='1';
-if(portraitPreview)document.querySelector('.top').style.display='none';
-let bodyModel;let dumbbells=[],kg=normalizeKg(params.has('kg')?params.get('kg'):8),rig,renderer,playing=params.get('playing')==='true',speed=1,time=params.has('t')?(+params.get('t')%1+1)%1:.05,raf=0,disposed=false,highlighted=!portraitPreview,needsRender=true,lastPose=NaN;
+const trainingMap=params.get('preview')==='map'&&exercise==='jack';
+if(trainingMap){
+  document.title='肌群訓練地圖';
+  $('viewport').setAttribute('aria-label','肌群訓練地圖');
+  $('loading').textContent='載入肌群地圖中…';
+}
+if(portraitPreview||trainingMap)document.querySelector('.top').style.display='none';
+let bodyModel;let dumbbells=[],kg=normalizeKg(params.has('kg')?params.get('kg'):8),rig,renderer,playing=params.get('playing')==='true',speed=1,time=params.has('t')?(+params.get('t')%1+1)%1:.05,raf=0,disposed=false,highlighted=!portraitPreview&&!trainingMap,needsRender=true,lastPose=NaN;
 const post=type=>parent.postMessage({type},location.origin);
 function fail(error){console.error(error);$('loading').hidden=true;$('error').hidden=false;$('error').textContent='示範暫時無法載入，請重新整理再試一次。';post('movement3d-error');}
 if(!meta){fail('Unknown exercise');throw Error('Unknown exercise');}
 try{renderer=new T.WebGLRenderer({antialias:true,alpha:true});}catch(e){fail(e);throw e;}
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;renderer.setClearColor(0,0);renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.02;$('viewport').appendChild(renderer.domElement);
-const scene=new T.Scene(),camera=new T.PerspectiveCamera(35,1,.1,40);let angle=portraitPreview?'front':meta.front?'front':exercise==='pushup'?'side':'three';const bounds=new T.Box3(new T.Vector3(-.6,0,-.8),new T.Vector3(.6,1.9,.8));
+const scene=new T.Scene(),camera=new T.PerspectiveCamera(35,1,.1,40);let angle=portraitPreview||trainingMap?'front':meta.front?'front':exercise==='pushup'?'side':'three';const bounds=new T.Box3(new T.Vector3(-.6,0,-.8),new T.Vector3(.6,1.9,.8));
 // Studio lighting. Transparent canvas keeps the backdrop continuous behind the HUD.
 document.body.style.background='radial-gradient(ellipse at 50% 39%, #fff 0%, #eef3f4 53%, #c9d7db 110%)';
 scene.add(new T.HemisphereLight(0xfffaf3,0xcbdbe6,1.11));
@@ -322,6 +329,7 @@ function styleAthlete(mesh){
         float trim=1.-smoothstep(.002,.006,abs(hem-.014));
         navy=mix(navy,vec3(.07,.58,.5),trim);
         float heat=smoothstep(.76,.94,diffuseColor.r)*(1.-smoothstep(.14,.29,diffuseColor.b));
+        ${trainingMap?'heat=max(heat,smoothstep(.28,.55,diffuseColor.b));':''}
         diffuseColor.rgb=mix(diffuseColor.rgb,mix(navy,diffuseColor.rgb,heat*.72${exercise==='situp'||exercise==='crunch'?'*smoothstep(.114,.164,waist)':''}),fabric);
       `).replace('#include <normal_fragment_begin>',`#include <normal_fragment_begin>
         // Blend the deformed surface normal into the smooth skin normal.
@@ -605,6 +613,10 @@ for(const post of uprights){
 const presets=cameraPresets(exercise),boundsCache=new Map();
 // Standard views keep vertical page scrolling. A horizontal drag or the
 // fourth button unlocks both axes; a preset always restores the original fit.
+if(trainingMap){
+  presets.three={yaw:Math.PI,pitch:.08,label:'背面'};
+  presets.front.pitch=.08;
+}
 const canvas=renderer.domElement;
 const toolbar=document.querySelector('.angles');
 const freeButton=document.createElement('button');
@@ -703,7 +715,7 @@ function view(){
   const {yaw,pitch}=orbit??presets[angle],target=bounds.getCenter(new T.Vector3()),size=bounds.getSize(new T.Vector3());
   const w=Math.max(1,$('viewport').clientWidth),h=Math.max(1,$('viewport').clientHeight);
   const bottom=document.querySelector('.angles').offsetHeight+12+(teaching?strip.offsetHeight+4:0);
-  const top=portraitPreview?0:teaching?Math.max(58,readout.offsetHeight+10):(document.body.classList.contains('has-hud')?0:48);
+  const top=portraitPreview||trainingMap?0:teaching?Math.max(58,readout.offsetHeight+10):(document.body.classList.contains('has-hud')?0:48);
   const usable=T.MathUtils.clamp(1-(top+bottom)/h,.40,.95);
   camera.setViewOffset(w,h,0,(bottom-top)/2,w,h);
   camera.aspect=w/h;camera.updateProjectionMatrix();let distance=cameraDistance(size,yaw,pitch,camera.aspect,usable);
@@ -729,10 +741,27 @@ function view(){
 }
 const resize=new ResizeObserver(()=>{renderer.setSize($('viewport').clientWidth,$('viewport').clientHeight,false);view();});resize.observe($('viewport'));
 document.querySelectorAll('[data-angle]').forEach(b=>b.onclick=()=>selectPreset(b.dataset.angle));$('muscle').onclick=()=>{highlighted=!highlighted;$('muscle').setAttribute('aria-pressed',String(highlighted));rig?.setHighlight(highlighted);needsRender=true;};
+let levels={},selected=null;
+if(trainingMap)canvas.addEventListener('pointerup',e=>{
+  const point=pointers.get(e.pointerId);
+  if(!rig||!point||point.dragging||pointers.size!==1)return;
+  const rect=canvas.getBoundingClientRect();
+  const key=pickMuscle(rig.meshes,camera,(e.clientX-rect.left)*2/rect.width-1,1-(e.clientY-rect.top)*2/rect.height,levels);
+  if(key)parent.postMessage({type:'muscle-picked',key},location.origin);
+},true);
 let reportProgress=false, lastReport=-Infinity;
 addEventListener('keydown',e=>{if(e.key==='Escape' && reportProgress)post('movement3d-exit');});
 addEventListener('message',e=>{
   if(e.source!==parent||e.origin!==location.origin)return;
+  if(trainingMap){
+    if(e.data?.type!=='training-map')return;
+    levels=e.data.levels??{};
+    selected=e.data.selected;
+    if(rig)paintTrainingMap(rig.meshes,levels,selected);
+    if(['front','three','side'].includes(e.data.angle))selectPreset(e.data.angle);
+    needsRender=true;
+    return;
+  }
   if(e.data?.type==='movement3d-seek' && Number.isFinite(e.data.position)){
     playing=false;
     loops=0;
@@ -751,20 +780,32 @@ async function load(){const parts=Array.from({length:10},(_,i)=>`assets/human-${
  // Load the portrait before the render loop can pose the skeleton.
  if(avatar.warrior)portraitTexture=await loadPortrait().catch(error=>{console.warn('Falling back to classic coach',error);return null;});
  if(disposed){portraitTexture?.dispose();return;}
- const body=new T.Group();body.scale.setScalar(1.8/1.680323797);body.add(gltf.scene);scene.add(body);bodyModel=body;softenFace(body);createBodyFullness(body).setFull(true);applyBody(body,avatar.body);slimArms(body,avatar.body);if(!portraitTexture)addHair(body,avatar.hair,avatar.skin);rig=createNaturalRig(body);applySkin(rig.meshes,avatar.skin);rig.meshes.forEach(styleAthlete);
+ const body=new T.Group();body.scale.setScalar(1.8/1.680323797);body.add(gltf.scene);scene.add(body);bodyModel=body;softenFace(body);createBodyFullness(body).setFull(true);applyBody(body,avatar.body);slimArms(body,avatar.body);if(!portraitTexture)addHair(body,avatar.hair,avatar.skin);rig=createNaturalRig(body,trainingMap);applySkin(rig.meshes,avatar.skin);rig.meshes.forEach(styleAthlete);
  if(portraitTexture)addWarrior(body,rig.meshes[0],SKINS[avatar.skin],portraitTexture,blink);
- rig.meshes.forEach(softenOverlay);addContacts(rig.bones);dumbbells=attachDumbbells(rig,body,meta.db,exercise,kg);rig.setExercise(exercise);if(workingSide==="Right")rig.flipSide();rig.setHighlight(highlighted);
+ if(!trainingMap)rig.meshes.forEach(softenOverlay);addContacts(rig.bones);dumbbells=attachDumbbells(rig,body,meta.db,exercise,kg);rig.setExercise(exercise);if(workingSide==="Right")rig.flipSide();rig.setHighlight(highlighted);
+ if(trainingMap){
+   for(const mesh of rig.meshes){mesh.computeBoundingSphere();mesh.boundingBox=null;}
+   paintTrainingMap(rig.meshes,levels,selected);
+ }
  fitBounds();if(faultOn)applyFaultState();rig.pose(posePhase(time));updateDumbbells(dumbbells,rig,bodyModel);lastPose=time;updateHud();view();$("loading").hidden=true;post('movement3d-ready');}
 
 // Eight circles per playback cycle. Ease into each reversal over 0.2 s.
 // The bounds sampler still evaluates one complete geometric revolution.
 function posePhase(t){
+  if(trainingMap)return .154;
   if(meta.db)return loadedPhase(exercise,t,kg);
   if(exercise!=='armcircle')return effortTime(t,phases);
   return armCirclePhase(t);
 }
 function fitBounds(){
  if(!rig)return;
+ if(trainingMap){
+   rig.pose(posePhase(time));
+   bodyModel.updateMatrixWorld(true);
+   bounds.setFromObject(bodyModel,true).expandByScalar(.025);
+   for(const mesh of rig.meshes)mesh.computeBoundingSphere();
+   return;
+ }
  // Keep the reference camera fixed when comparing two poses at the same time.
  if(teaching && boundsCache.has('normal')){
    bounds.copy(boundsCache.get('normal'));
