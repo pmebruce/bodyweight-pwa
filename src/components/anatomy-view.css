@@ -1,0 +1,20 @@
+.atlas-switch,.atlas-keys,.atlas-copy>div{display:flex;gap:6px;align-items:center;justify-content:space-between}
+.atlas-switch{padding:4px;background:#848b9126;border-radius:16px;margin-bottom:10px}
+.atlas-switch button,.atlas-sheet button{min-height:44px;border:0;cursor:pointer;font:inherit;font-weight:700;color:inherit;background:transparent;border-radius:12px;flex:1;padding:4px}
+.atlas-switch button[aria-pressed=true]{background:#295647;color:white}
+.atlas-sheet{background:#fff;color:#213831;border-radius:22px;overflow:hidden;line-height:1.55;font-size:16px}
+.atlas-stage{display:grid;place-items:center;overflow:hidden;padding:12px 8px}
+.atlas-plate{position:relative;width:100%}
+.atlas-plate img{display:block;width:100%;height:100%}
+.atlas-sheet .atlas-pin{position:absolute;transform:translate(-50%,-50%);width:44px;height:44px;padding:0;display:grid;place-items:center}
+.atlas-pin span{background:#1d3631;color:white;border:2px solid white;border-radius:50%;font:bold 15px/26px system-ui;width:30px;box-shadow:0 1px 6px #0005}
+.atlas-pin[aria-pressed=true] span{background:#bc321e;outline:4px solid #ff74594a}
+.atlas-keys{padding:0 10px 10px}
+.atlas-keys button{background:#edf2ef;font-size:15px}
+.atlas-keys button[aria-pressed=true]{background:#ffe6df;color:#a72f19}
+.atlas-copy{background:#eef3ef;padding:12px 16px 16px}
+.atlas-copy strong{font-size:20px}
+.atlas-copy button{flex:none;border:1px solid #a3b8ae;padding:6px 12px;font-size:14px}
+.atlas-copy p{margin:7px 0}
+.atlas-copy summary{cursor:pointer;font-weight:700;padding:10px 0}
+.atlas-copy small{display:block;font-size:13px;color:#486259}

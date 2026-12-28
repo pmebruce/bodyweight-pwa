@@ -1,3 +1,4 @@
+import AnatomyView from '../components/AnatomyView'
 import Progression from '../components/Progression'
 import { paired } from '../lib/plan'
 import { motion } from 'framer-motion'
@@ -18,9 +19,11 @@ export default function ExerciseDetail({ id }: { id: string }) {
   return (
     <div className="page with-cta">
       <PageHeader title={ex.name} subtitle={ex.en} back="/library" />
+      <AnatomyView key={id} id={id}>
       <motion.div className="demo-stage" initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 26 }}>
         <ExerciseDemo key={ex.demo} demo={ex.demo} kg={ex.cat === 'db' ? suggestKg(data.weights, ex.id).kg : undefined} />
       </motion.div>
+      </AnatomyView>
 
       <div className="detail-tags">
         {ex.cat === 'aero' && <span className="tag big aero">瘦身操</span>}
