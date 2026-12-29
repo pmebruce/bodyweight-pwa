@@ -1,3 +1,4 @@
+import { atlasDetails } from './atlasDetails'
 import { useState, type ReactNode } from 'react'
 import './anatomy-view.css'
 
@@ -10,10 +11,12 @@ export default function AnatomyView({ id, children }: { id: string; children: Re
   const [open, setOpen] = useState(false)
   const [selected, select] = useState(0)
   const [zoom, setZoom] = useState(false)
-  const entry = data.find(row => row[1] === id)
+  const extra = atlasDetails(id)
+  const entry = extra?.entry ?? data.find(row => row[1] === id)
   if (!entry) return children
   const [title, , , muscles, tips] = entry
   const [name, x, y, location, description] = muscles[selected]
+  const close = extra && Math.hypot(muscles[0][1]-muscles[1][1], muscles[0][2]-muscles[1][2]) < 17
   const pick = (index: number) => { select(index); setZoom(false) }
   return <>
     <div className="atlas-switch" role="group" aria-label="示範模式">
@@ -25,8 +28,28 @@ export default function AnatomyView({ id, children }: { id: string; children: Re
         <div className="atlas-plate" style={{ aspectRatio: id === 'pullup' ? '3 / 4' : id === 'pushup' ? '3 / 2' : '1',
           maxWidth: id === 'pullup' ? 'min(33svh,340px)' : id === 'pushup' ? '560px' : 'min(44svh,440px)',
           transform: zoom ? `translate(${(50-x)*2}%,${(50-y)*2}%) scale(2)` : undefined }}>
-          <img src={import.meta.env.BASE_URL + 'atlas/' + id + '.webp'} alt={title+'肌群位置示意圖'} />
-          {!zoom && muscles.map(([m,left,top],k) => <button key={m} className="atlas-pin" style={{ left:left+'%', top:top+'%' }} aria-label={m} aria-pressed={selected===k} onClick={()=>pick(k)}><span>{k+1}</span></button>)}
+          <div style={{position:'absolute',inset:0,overflow:'hidden',clipPath:id==='dbtricep'?'inset(0 0 4% 0)':id==='sumosquat'?'inset(0 0 1% 0)':id==='inclinepush'?'inset(0 0 0 1%)':undefined}}>
+            <img src={import.meta.env.BASE_URL + 'atlas/' + (extra ? 'plate'+extra.sheet : id) + '.webp'}
+              style={extra ? {width:'300%', height:'200%', maxWidth:'none', position:'absolute',
+                left: -100*(extra.cell%3)+'%', top: extra.cell>=3 ? '-100%' : 0} : undefined}
+              alt={title+'肌群位置示意圖'} />
+          </div>
+          {!zoom && muscles.map(([m,left,top],k) => {
+            const offset = close ? (left < muscles[1-k][1] || (left===muscles[1-k][1] && k===0) ? -12 : 12) : 0
+            return <button key={m} className="atlas-pin" style={{ left:(left+offset)+'%', top:top+'%' }}
+              aria-label={m} aria-pressed={selected===k} onClick={()=>pick(k)}><span>{k+1}</span></button>
+          })}
+          {!zoom && close && <svg viewBox="0 0 100 100" aria-hidden="true" style={{position:'absolute',inset:0,width:'100%',height:'100%',pointerEvents:'none'}}>
+            {muscles.map(([m,left,top],k) => {
+              const sign = left < muscles[1-k][1] || (left===muscles[1-k][1] && k===0) ? -1 : 1
+              const color = selected === k ? '#bc321e' : '#1d3631'
+              return <g key={m}>
+                <path d={`M${left} ${top}h${7*sign}`} stroke="white" strokeWidth="1.3" />
+                <path d={`M${left} ${top}h${7*sign}`} stroke={color} strokeWidth=".65" />
+                <circle cx={left} cy={top} r="1.25" fill={color} stroke="white" strokeWidth=".45" />
+              </g>
+            })}
+          </svg>}
         </div>
       </div>
       <div className="atlas-keys">
@@ -40,7 +63,7 @@ export default function AnatomyView({ id, children }: { id: string; children: Re
           <p><b>配合肌群</b>　{tips[5]}</p><p><b>常見代償</b>　{tips[6]}</p>
         </details>
         <p>{tips[4]}</p>
-        <small>紅色標出部分重點肌群。AI 插圖僅示意位置，未經解剖專家審校，色彩不代表實測出力。</small>
+        <small>編號標示觀察區域，紅色只顯示部分肌群。AI 插圖僅示意位置，未經解剖專家審校，色彩不代表實測出力。</small>
       </div>
     </section>}
   </>
