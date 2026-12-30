@@ -7,8 +7,9 @@ const data=[
 ['伏地挺身','pushup','PUSH-UP',[['胸大肌',28,54,'前胸','雙手固定在地面，推起時胸大肌帶動上臂向身體中線靠攏。'],['肱三頭肌',46,36,'上臂後側','下降時協助控制手肘彎曲，推起時伸直手肘。']],['下降','屈肘讓胸口靠近地面，頭、軀幹和腿一起移動。','推起','手掌推地，觀察胸口和骨盆能否一起上升。','從側面看肩、髖和腳踝，再用斜側面看手肘路徑。','前三角肌協助推起，腹部和臀部幫助維持軀幹位置。','若胸先抬起、腰還留在下方，可改用較高的穩固支撐面練習。']],
 ['引體向上','pullup','PULL-UP',[['背闊肌',58,29,'背部兩側','向上拉時，背闊肌幫助上臂向軀幹靠近。從背面看兩側腋下到腰部的走向。'],['前臂肌群',21,19,'前臂','握住單槓時，前臂的屈指肌群協助維持握力。圖中編號標出前臂區域。']],['拉起','觀察上臂向身體兩側靠近，手肘逐漸彎曲。','回落','控制手肘逐漸伸直，留意身體是否前後擺動。','自由旋轉到背面看上臂路徑，轉回正面看屈肘。','肱二頭肌參與屈肘，位於上臂前側，背面圖看不清楚。腹部協助減少擺動。','若需甩腿才能拉起，可先用輔助方式減輕負荷。']]] as const
 
-export default function AnatomyView({ id, children }: { id: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false)
+export default function AnatomyView({ id, children, coach }: { id: string; coach?: ReactNode; children: ReactNode }) {
+  const [mode, setMode] = useState(coach && new URLSearchParams(window.location.search).get('coach') === '1' ? 'coach' : 'classic')
+  const open = mode === 'atlas'
   const [selected, select] = useState(0)
   const [zoom, setZoom] = useState(false)
   const extra = atlasDetails(id)
@@ -20,10 +21,11 @@ export default function AnatomyView({ id, children }: { id: string; children: Re
   const pick = (index: number) => { select(index); setZoom(false) }
   return <>
     <div className="atlas-switch" role="group" aria-label="示範模式">
-      <button aria-pressed={!open} onClick={() => setOpen(false)}>3D 示範</button>
-      <button aria-pressed={open} onClick={() => setOpen(true)}>肌肉圖解</button>
+      <button aria-pressed={mode === 'classic'} onClick={() => setMode('classic')}>3D 示範</button>
+      {coach && <button aria-pressed={mode === 'coach'} onClick={() => setMode('coach')}>新教練</button>}
+      <button aria-pressed={open} onClick={() => setMode('atlas')}>肌肉圖解</button>
     </div>
-    {!open ? children : <section className="atlas-sheet">
+    {mode === 'coach' ? coach : !open ? children : <section className="atlas-sheet">
       <div className="atlas-stage">
         <div className="atlas-plate" style={{ aspectRatio: id === 'pullup' ? '3 / 4' : id === 'pushup' ? '3 / 2' : '1',
           maxWidth: id === 'pullup' ? 'min(33svh,340px)' : id === 'pushup' ? '560px' : 'min(44svh,440px)',

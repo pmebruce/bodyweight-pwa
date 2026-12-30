@@ -32,6 +32,7 @@ export default defineConfig({
         ],
       },
       workbox: {
+        globIgnores: ['movement3d/coach/part*.bin', '**/node_modules/**/*'],
         globPatterns: ['atlas/*.webp', '**/*.{js,css,html,svg,png,ico,webmanifest,bin,txt,json}'],
         navigateFallback: `${base}index.html`,
         // The embedded viewer is a separate document, never the React app shell.

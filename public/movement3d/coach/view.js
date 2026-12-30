@@ -1,0 +1,92 @@
+import {loadModel} from './model.js'
+import * as T from '../assets/three.module.js'
+import {render} from './raster.js'
+import {rig} from './motion.js'
+import {stage} from './stage.js'
+let demo
+const $=s=>document.querySelector(s),canvas=$('canvas'),nav=[...document.querySelectorAll('nav button')],angles=[0,.78,Math.PI/2,Math.PI]
+const labels=['觀察膝蓋與腳底','觀察手掌和腳尖支撐','先沉肩，再看身體靠近槓']
+const targets=['股四頭肌、臀肌','胸大肌','背闊肌']
+let key=['squat','pushup','pullup'].indexOf(new URLSearchParams(location.search).get('exercise')),time=0,speed=1,playing=false
+let model,renderer,scene,camera,ctx,group,base,red=true,frame=0,last=0,zoom=1,center=.9,yaw=0,pitch=0,crop=false
+const send=(type,position)=>parent.postMessage({type:'movement3d-'+type,position},location.origin)
+let report=0
+window.addEventListener('message',e=>{
+ if(e.origin!==location.origin||e.source!==parent)return
+ const data=e.data
+ if(data?.type==='movement3d-control'){
+  playing=!!data.playing
+  speed=Number.isFinite(data.speed)?data.speed:1
+ }else if(data?.type==='movement3d-seek'&&Number.isFinite(data.position)){
+  playing=false
+  time=4*Math.min(1,Math.max(0,data.position))
+ }else return
+ last=0
+ queue()
+})
+window.addEventListener('keydown',e=>{if(e.key==='Escape')send('exit')})
+function queue(){if(!frame)frame=requestAnimationFrame(draw)}
+function draw(now){
+ frame=0;if(!model)return
+ if(playing&&last)time=(time+Math.min(.2,(now-last)/1000)*speed)%4
+ last=playing?now:0
+ if(playing&&now-report>80){send('progress',time/4);report=now}
+ demo.frame(key,time)
+ const w=canvas.width,h=canvas.height,k=zoom*Math.min(w/[1.27,2.04,1.45][key],h/[2.01,1.26,2.57][key])
+ if(renderer){
+  camera.left=-w/2/k;camera.right=-camera.left;camera.top=h/2/k;camera.bottom=-camera.top;camera.updateProjectionMatrix()
+  group.rotation.set(pitch,-yaw,0,'XYZ')
+  camera.position.y=center*Math.cos(pitch);camera.position.z=4
+  renderer.render(scene,camera)
+ }else ctx.putImageData(new ImageData(render(demo.cpu(key),w,h,yaw,pitch,k,center,true),w,h),0,0)
+ if(playing)queue()
+}
+function ui(){
+ nav.forEach((b,i)=>b.setAttribute('aria-pressed',yaw===angles[i]))
+ $('#target').textContent=red?'● '+targets[key]+'　🟠 輔助肌群':'灰階模式'
+ demo?.paint(key,red)
+ $('#crop').textContent=crop?'看全身':'局部放大'
+ $('#color').textContent=red?'隱藏標色':'顯示標色'
+ queue()
+}
+function size(){
+ const scale=Math.min(devicePixelRatio,renderer?1.75:1.05)
+ const w=Math.max(1,Math.round(canvas.clientWidth*scale)),h=Math.max(1,Math.round(canvas.clientHeight*scale))
+ if(renderer)renderer.setSize(w,h,false);else{canvas.width=w;canvas.height=h}
+ queue()
+}
+function tint(){ui()}
+async function start(){
+ const buffer=await loadModel()
+ const athlete=await rig(buffer)
+ const gl=canvas.getContext('webgl2',{alpha:true,antialias:true})
+ if(gl){
+  renderer=new T.WebGLRenderer({canvas,context:gl,alpha:true,antialias:true})
+  scene=new T.Scene();camera=new T.OrthographicCamera(-1,1,1,-1,.01,15)
+  group=new T.Group();group.add(athlete.scene);scene.add(group)
+  const keyLight=new T.DirectionalLight(0xffffff,1.58);keyLight.position.set(-3,5,5)
+  scene.add(keyLight,new T.AmbientLight(0xffffff,1.94))
+ }else ctx=canvas.getContext('2d')
+ model=athlete;demo=stage(model)
+ $('#load').hidden=true;size();tint();send('ready')
+}
+function reset(){
+ center=[.92,.39,1.24][key];zoom=1;pitch=key===1?.15:0;yaw=angles[[0,2,2][key]];ui()
+}
+nav.forEach((b,i)=>b.onclick=()=>{yaw=angles[i];pitch=0;ui()})
+$('#crop').onclick=()=>{crop=!crop;center=crop?[.62,.31,1.88][key]:[.92,.39,1.24][key];zoom=crop?[1.55,1.52,1.48][key]:1;pitch=0;ui()}
+$('#reset').onclick=reset
+$('#color').onclick=()=>{red=!red;tint()}
+$('#peak').onclick=()=>{playing=false;time=2;send('freeze',.5);ui()}
+const pointers=new Map(),clamp=(v,a,b)=>Math.max(a,Math.min(v,b))
+canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,e);ui()}
+canvas.onpointermove=e=>{
+ let p=pointers.get(e.pointerId);if(!p)return
+ if(pointers.size===1){yaw-=(e.clientX-p.clientX)*.012;pitch=clamp(pitch-(e.clientY-p.clientY)*.008,-.86,.86)}
+ else {let q=[...pointers.values()].find(o=>o!==p);let dist=a=>Math.max(10,Math.hypot(q.clientX-a.clientX,q.clientY-a.clientY));zoom=clamp(zoom*dist(e)/dist(p),.65,4);center=clamp(center+(e.clientY-p.clientY)/canvas.clientHeight/zoom,.10,2.15)}
+ pointers.set(e.pointerId,e);ui()
+}
+canvas.onlostpointercapture=canvas.onpointerup=canvas.onpointercancel=e=>pointers.delete(e.pointerId)
+canvas.onwheel=e=>{e.preventDefault();zoom=clamp(zoom*Math.exp(-e.deltaY*.001),.65,4);queue()}
+new ResizeObserver(size).observe(canvas);reset()
+start().catch(e=>{send('error');console.error(e);$('#load').hidden=false;$('#load').textContent='無法載入，請重新整理。'})
