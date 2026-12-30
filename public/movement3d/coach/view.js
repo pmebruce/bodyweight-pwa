@@ -1,8 +1,10 @@
+import {cadence} from './cadence.js'
 import {loadModel} from './model.js'
 import * as T from '../assets/three.module.js'
 import {render} from './raster.js'
 import {rig} from './motion.js'
 import {stage} from './stage.js'
+const due=cadence()
 let demo
 const $=s=>document.querySelector(s),canvas=$('canvas'),nav=[...document.querySelectorAll('nav button')],angles=[0,.78,Math.PI/2,Math.PI]
 const labels=['觀察膝蓋與腳底','觀察手掌和腳尖支撐','先沉肩，再看身體靠近槓']
@@ -25,13 +27,35 @@ window.addEventListener('message',e=>{
  queue()
 })
 window.addEventListener('keydown',e=>{if(e.key==='Escape')send('exit')})
-function queue(){if(!frame)frame=requestAnimationFrame(draw)}
+let visible=true,dirty=true
+function queue(force=true){
+ if(force)dirty=true
+ if(!frame&&visible&&!document.hidden)frame=requestAnimationFrame(draw)
+}
+function resumeOrSuspend(){
+ last=0
+ if(frame)cancelAnimationFrame(frame)
+ frame=0
+ queue()
+}
+document.addEventListener('visibilitychange',resumeOrSuspend)
+canvas.addEventListener('webglcontextrestored',resumeOrSuspend)
+if('IntersectionObserver' in window){
+ new IntersectionObserver(entries=>{
+  const next=entries[entries.length-1].isIntersecting
+  if(next!==visible){visible=next;resumeOrSuspend()}
+ }).observe(canvas)
+}
 function draw(now){
- frame=0;if(!model)return
+ frame=0;if(!model||!visible||document.hidden)return
+ if(playing&&!due(now,dirty)){queue(false);return}
  if(playing&&last)time=(time+Math.min(.2,(now-last)/1000)*speed)%4
  last=playing?now:0
  if(playing&&now-report>80){send('progress',time/4);report=now}
- demo.frame(key,time)
+ const changed=demo.frame(key,time)
+ if(playing)queue(false)
+ if(!changed&&!dirty)return
+ dirty=false
  const w=canvas.width,h=canvas.height,k=zoom*Math.min(w/[1.27,2.04,1.45][key],h/[2.01,1.26,2.57][key])
  if(renderer){
   camera.left=-w/2/k;camera.right=-camera.left;camera.top=h/2/k;camera.bottom=-camera.top;camera.updateProjectionMatrix()
@@ -39,7 +63,6 @@ function draw(now){
   camera.position.y=center*Math.cos(pitch);camera.position.z=4
   renderer.render(scene,camera)
  }else ctx.putImageData(new ImageData(render(demo.cpu(key),w,h,yaw,pitch,k,center,true),w,h),0,0)
- if(playing)queue()
 }
 function ui(){
  nav.forEach((b,i)=>b.setAttribute('aria-pressed',yaw===angles[i]))
@@ -71,6 +94,7 @@ async function start(){
  $('#load').hidden=true;size();tint();send('ready')
 }
 function reset(){
+ crop=false
  center=[.92,.39,1.24][key];zoom=1;pitch=key===1?.15:0;yaw=angles[[0,2,2][key]];ui()
 }
 nav.forEach((b,i)=>b.onclick=()=>{yaw=angles[i];pitch=0;ui()})
