@@ -64,7 +64,7 @@ export function floorRig(body){
     for(const part of ['Thigh','Knee','Patella'])orient(B[s+part],a)
     orient(B[s+'Ankle'],rx(-2.04-.095*rise))
     orient(B[s+'HipFold'],turn(root).slerp(a,.3))
-   }else legs(s,v(sign*.122,.105,.495),v(sign*.02,1,.22),rx(-1.45),rx(0))
+   }else legs(s,v(sign*.122,.105,.335),v(sign*.02,1,.22),rx(-1.45),rx(0))
    arms(s,v(sign*.304,.0292,.033),v(sign*.5,-1,0),rx(-1.5),new T.Quaternion(-.445,-sign*.55,sign*.445,.55).normalize())
    B[s+'Thumb'].quaternion.set(0,0,1,0)
   }

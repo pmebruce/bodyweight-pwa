@@ -10,10 +10,40 @@ export async function rig(buffer){
  const act=animations.map(c=>mixer.clipAction(c))
  // Compare the uploaded float matrices, never an approximate pose angle.
  const previous=new Float32Array(body.skeleton.boneMatrices.length)
+ // The authored ankle weights extend far up the calf. For bridge poses
+ // concentrate the bend around the joint, keeping the sole rigid.
+ let savedWeights
+ function bridgeWeights(active){
+  if(active===!!savedWeights)return
+  const weights=skinWeight.array
+  if(active){
+   const offsets=[],values=[]
+   for(let i=0;i<position.count;i++){
+    const y=position.getY(i)
+    if(y<=.062||y>=.27)continue
+    const k=i*4
+    const a=body.skeleton.bones[skinIndex.array[k]]
+    const b=body.skeleton.bones[skinIndex.array[k+1]]
+    if(!a.name.endsWith('Knee')||!b.name.endsWith('Ankle'))continue
+    const u=T.MathUtils.smoothstep(y,.066,.157)
+    const w=Math.round(255*u)
+    if(weights[k]===w)continue
+    offsets.push(k);values.push(weights[k],weights[k+1])
+    weights[k]=w;weights[k+1]=255-w
+   }
+   savedWeights={offsets:Uint32Array.from(offsets),values:Uint8Array.from(values)}
+  }else{
+   const {offsets,values}=savedWeights
+   offsets.forEach((k,i)=>{weights[k]=values[2*i];weights[k+1]=values[2*i+1]})
+   savedWeights=null
+  }
+  skinWeight.needsUpdate=true
+ }
  let key=-1
  function pose(index,t){
   const changed=key!==index
   if(changed){
+   bridgeWeights(index===7||index===8)
    mixer.stopAllAction()
    if(key>=3)floor.reset()
    if(index<3)act[index].play()
