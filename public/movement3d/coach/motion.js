@@ -1,9 +1,11 @@
+import {floorRig} from './floor.js'
 import * as T from '../assets/three.module.js'
 import {GLTFLoader} from '../assets/GLTFLoader.js'
 export async function rig(buffer){
  const {scene,animations}=await new GLTFLoader().parseAsync(buffer,'')
  let body
  scene.traverse(o=>{if(o.isSkinnedMesh)body=o})
+ const floor=floorRig(body)
  const mixer=new T.AnimationMixer(scene)
  const act=animations.map(c=>mixer.clipAction(c))
  // Compare the uploaded float matrices, never an approximate pose angle.
@@ -11,8 +13,15 @@ export async function rig(buffer){
  let key=-1
  function pose(index,t){
   const changed=key!==index
-  if(changed){mixer.stopAllAction();act[index].play();key=index}
-  mixer.setTime(t);scene.updateMatrixWorld(true);body.skeleton.update()
+  if(changed){
+   mixer.stopAllAction()
+   if(key>=3)floor.reset()
+   if(index<3)act[index].play()
+   key=index
+  }
+  if(index<3)mixer.setTime(t)
+  else {floor.reset();floor.pose(index,t)}
+  scene.updateMatrixWorld(true);body.skeleton.update()
   const current=body.skeleton.boneMatrices
   if(changed||current.some((x,i)=>x!==previous[i])){
    previous.set(current)

@@ -7,7 +7,7 @@ let serial=0,draws=0,observer
 const button=()=>({setAttribute(){},addEventListener(k,f){events[k]=f}})
 const canvas={...button(),clientWidth:120,clientHeight:180,getContext:k=>k==='2d'?{putImageData(){draws++}}:null}
 Object.assign(globalThis,{
- location:new URL('https://example.org/?exercise=pullup'),devicePixelRatio:1,
+ location:new URL("https://example.org/?exercise="+(process.argv[2]||"pullup")),devicePixelRatio:1,
  requestAnimationFrame:f=>{frames.set(++serial,f);return serial},cancelAnimationFrame:k=>frames.delete(k),
  fetch:async u=>new Response(readFileSync(u)),
  ImageData:class{},ResizeObserver:class{observe(){}},

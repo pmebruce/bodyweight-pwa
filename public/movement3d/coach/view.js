@@ -7,9 +7,9 @@ import {stage} from './stage.js'
 const due=cadence()
 let demo
 const $=s=>document.querySelector(s),canvas=$('canvas'),nav=[...document.querySelectorAll('nav button')],angles=[0,.78,Math.PI/2,Math.PI]
-const labels=['觀察膝蓋與腳底','觀察手掌和腳尖支撐','先沉肩，再看身體靠近槓']
-const targets=['股四頭肌、臀肌','胸大肌','背闊肌']
-let key=['squat','pushup','pullup'].indexOf(new URLSearchParams(location.search).get('exercise')),time=0,speed=1,playing=false
+
+const targets=['股四頭肌、臀肌','胸大肌','背闊肌','胸大肌','腹直肌','腹直肌','股四頭肌、臀肌']
+let key=['squat','pushup','pullup','kneepush','situp','crunch','wallsit'].indexOf(new URLSearchParams(location.search).get('exercise')),time=0,speed=1,playing=false
 let model,renderer,scene,camera,ctx,group,base,red=true,frame=0,last=0,zoom=1,center=.9,yaw=0,pitch=0,crop=false
 const send=(type,position)=>parent.postMessage({type:'movement3d-'+type,position},location.origin)
 let report=0
@@ -53,10 +53,11 @@ function draw(now){
  last=playing?now:0
  if(playing&&now-report>80){send('progress',time/4);report=now}
  const changed=demo.frame(key,time)
+ demo.faceCamera(yaw)
  if(playing)queue(false)
  if(!changed&&!dirty)return
  dirty=false
- const w=canvas.width,h=canvas.height,k=zoom*Math.min(w/[1.27,2.04,1.45][key],h/[2.01,1.26,2.57][key])
+ const w=canvas.width,h=canvas.height,k=zoom*Math.min(w/[1.27,2.04,1.45,2.02,1.93,1.93,1.29][key],h/[2.01,1.26,2.57,1.11,1.21,1.02,1.67][key])
  if(renderer){
   camera.left=-w/2/k;camera.right=-camera.left;camera.top=h/2/k;camera.bottom=-camera.top;camera.updateProjectionMatrix()
   group.rotation.set(pitch,-yaw,0,'XYZ')
@@ -95,10 +96,10 @@ async function start(){
 }
 function reset(){
  crop=false
- center=[.92,.39,1.24][key];zoom=1;pitch=key===1?.15:0;yaw=angles[[0,2,2][key]];ui()
+ center=[.92,.39,1.24,.35,.48,.31,.73][key];zoom=1;pitch=key===1?.15:0;yaw=angles[[0,2,2,2,2,2,2][key]];ui()
 }
 nav.forEach((b,i)=>b.onclick=()=>{yaw=angles[i];pitch=0;ui()})
-$('#crop').onclick=()=>{crop=!crop;center=crop?[.62,.31,1.88][key]:[.92,.39,1.24][key];zoom=crop?[1.55,1.52,1.48][key]:1;pitch=0;ui()}
+$('#crop').onclick=()=>{crop=!crop;center=crop?[.62,.31,1.88,.28,.42,.33,.58][key]:[.92,.39,1.24,.35,.48,.31,.73][key];zoom=crop?[1.55,1.52,1.48,1.31,1.26,1.26,1.42][key]:1;pitch=0;ui()}
 $('#reset').onclick=reset
 $('#color').onclick=()=>{red=!red;tint()}
 $('#peak').onclick=()=>{playing=false;time=2;send('freeze',.5);ui()}
