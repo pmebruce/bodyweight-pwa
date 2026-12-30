@@ -44,5 +44,5 @@ export async function rig(buffer){
  return data
  }
  body.frustumCulled=false
- return {scene,body,pose,skinInto,animations}
+ return {scene,body,pose,setSupport:floor.setSupport,skinInto,animations}
 }

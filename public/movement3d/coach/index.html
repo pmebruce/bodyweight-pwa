@@ -9,9 +9,11 @@ nav{background:#fffd;padding:3px;border-radius:15px}nav button,footer button{fle
 button[aria-pressed=true]{background:#235949;color:white}
 #load{position:absolute;top:42%;width:100%;text-align:center}
 @media(max-height:340px){header{display:none}footer{display:none}}
+#support{position:absolute;top:54px;right:8px;font-size:13px;color:#235949}
 </style>
 <header><span id="target"></span><button id="color">隱藏標色</button></header>
 <canvas aria-label="拖曳旋轉視角，雙指縮放"></canvas><div id="load" role="status">正在載入新教練 · 約 8 MB</div>
+<button hidden id="support" aria-label="切換單腳臀橋支撐腳"></button>
 <nav><button>正面</button><button>斜側</button><button>側面</button><button>背面</button></nav>
 <footer><button id="crop">局部放大</button><button id="peak">看定點</button><button id="reset">重設視角</button></footer>
 <script type="module" src="./view.js"></script></html>

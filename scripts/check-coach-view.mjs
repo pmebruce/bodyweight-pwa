@@ -38,3 +38,11 @@ buttons['#color'].onclick();tick(9200);assert.equal(draws,5)
 buttons['#crop'].onclick();tick(9300);buttons['#reset'].onclick();tick(9400)
 assert.equal(buttons['#crop'].textContent,'局部放大')
 console.log('Visibility, playback, seek, highlight, crop and reset passed.')
+if(process.argv[2]==='singlebridge'){
+ const support=buttons['#support']
+ assert.equal(support.textContent,'左腳撐地')
+ support.onclick();tick(9500)
+ assert.equal(support.textContent,'右腳撐地')
+ support.onclick();tick(9600)
+ assert.equal(support.textContent,'左腳撐地')
+}

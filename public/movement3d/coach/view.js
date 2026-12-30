@@ -8,8 +8,8 @@ const due=cadence()
 let demo
 const $=s=>document.querySelector(s),canvas=$('canvas'),nav=[...document.querySelectorAll('nav button')],angles=[0,.78,Math.PI/2,Math.PI]
 
-const targets=['股四頭肌、臀肌','胸大肌','背闊肌','胸大肌','腹直肌','腹直肌','股四頭肌、臀肌']
-let key=['squat','pushup','pullup','kneepush','situp','crunch','wallsit'].indexOf(new URLSearchParams(location.search).get('exercise')),time=0,speed=1,playing=false
+const targets=['股四頭肌、臀肌','胸大肌','背闊肌','胸大肌','腹直肌','腹直肌','股四頭肌、臀肌','臀大肌','臀大肌','腹部核心','胸大肌','股四頭肌、臀肌']
+let key=['squat','pushup','pullup','kneepush','situp','crunch','wallsit','bridge','singlebridge','plank','widepush','sumosquat'].indexOf(new URLSearchParams(location.search).get('exercise')),time=0,speed=1,playing=false
 let model,renderer,scene,camera,ctx,group,base,red=true,frame=0,last=0,zoom=1,center=.9,yaw=0,pitch=0,crop=false
 const send=(type,position)=>parent.postMessage({type:'movement3d-'+type,position},location.origin)
 let report=0
@@ -57,7 +57,7 @@ function draw(now){
  if(playing)queue(false)
  if(!changed&&!dirty)return
  dirty=false
- const w=canvas.width,h=canvas.height,k=zoom*Math.min(w/[1.27,2.04,1.45,2.02,1.93,1.93,1.29][key],h/[2.01,1.26,2.57,1.11,1.21,1.02,1.67][key])
+ const w=canvas.width,h=canvas.height,k=zoom*Math.min(w/[1.27,2.04,1.45,2.02,1.93,1.93,1.29,1.9,2.05,2.22,2.12,1.54][key],h/[2.01,1.26,2.57,1.11,1.21,1.02,1.67,1.03,1.39,1.02,1.13,2.02][key])
  if(renderer){
   camera.left=-w/2/k;camera.right=-camera.left;camera.top=h/2/k;camera.bottom=-camera.top;camera.updateProjectionMatrix()
   group.rotation.set(pitch,-yaw,0,'XYZ')
@@ -92,14 +92,28 @@ async function start(){
   scene.add(keyLight,new T.AmbientLight(0xffffff,1.94))
  }else ctx=canvas.getContext('2d')
  model=athlete;demo=stage(model)
+ if(key===8){
+  const guided=new URLSearchParams(location.search).get('support')
+  let side=guided==='Right'?'Right':'Left'
+  const button=$('#support')
+  button.hidden=false
+  button.disabled=!!guided
+  function select(){
+   model.setSupport(side)
+   button.textContent=side==='Right'?'右腳撐地':'左腳撐地'
+   queue()
+  }
+  button.onclick=()=>{side=side==='Left'?'Right':'Left';select()}
+  select()
+ }
  $('#load').hidden=true;size();tint();send('ready')
 }
 function reset(){
  crop=false
- center=[.92,.39,1.24,.35,.48,.31,.73][key];zoom=1;pitch=key===1?.15:0;yaw=angles[[0,2,2,2,2,2,2][key]];ui()
+ center=[.92,.39,1.24,.35,.48,.31,.73,.32,.54,.25,.32,.9][key];zoom=1;pitch=key===1?.15:0;yaw=angles[[0,2,2,2,2,2,2,2,2,2,1,0][key]];ui()
 }
 nav.forEach((b,i)=>b.onclick=()=>{yaw=angles[i];pitch=0;ui()})
-$('#crop').onclick=()=>{crop=!crop;center=crop?[.62,.31,1.88,.28,.42,.33,.58][key]:[.92,.39,1.24,.35,.48,.31,.73][key];zoom=crop?[1.55,1.52,1.48,1.31,1.26,1.26,1.42][key]:1;pitch=0;ui()}
+$('#crop').onclick=()=>{crop=!crop;center=crop?[.62,.31,1.88,.28,.42,.33,.58,.32,.42,.25,.34,.66][key]:[.92,.39,1.24,.35,.48,.31,.73,.32,.54,.25,.32,.9][key];zoom=crop?[1.55,1.52,1.48,1.31,1.26,1.26,1.42,1.45,1.34,1.32,1.33,1.42][key]:1;pitch=0;ui()}
 $('#reset').onclick=reset
 $('#color').onclick=()=>{red=!red;tint()}
 $('#peak').onclick=()=>{playing=false;time=2;send('freeze',.5);ui()}

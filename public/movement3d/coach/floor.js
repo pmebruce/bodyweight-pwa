@@ -44,8 +44,78 @@ export function floorRig(body){
   orient(B[s+'Hinge'],turn(upper).slerp(turn(lower),.5))
   if(wrist)orient(B[s+'Hand'],wrist)
  }
- return {reset,pose(id,t){
+ // Anchor the shoulder girdle before solving the feet and hands.
+ function bridge(single,side,f){
+  const rise=ramp(f,.025,.36)*(1-ramp(f,.61,.98))
+  const root=B.Pelvis
+  root.quaternion.copy(rx(-1.56-.55*rise))
+  B.Lumbar.rotation.x= .02*(1-rise)
+  B.Chest.rotation.x=.19*rise
+  B.Neck.rotation.x=-.35+.63*rise
+  root.position.set(0,0,0)
+  root.updateMatrixWorld(true)
+  const shoulder=point(B.RArm)
+  root.position.set(0,.14-shoulder.y,-.436-shoulder.z)
+  root.updateMatrixWorld(true)
+  for(const sign of [-1,1]){
+   const s=sign===-1?'R':'L'
+   if(single&&s!==side){
+    const a=rx(-2.22-.095*rise)
+    for(const part of ['Thigh','Knee','Patella'])orient(B[s+part],a)
+    orient(B[s+'Ankle'],rx(-2.04-.095*rise))
+    orient(B[s+'HipFold'],turn(root).slerp(a,.3))
+   }else legs(s,v(sign*.122,.105,.495),v(sign*.02,1,.22),rx(-1.45),rx(0))
+   arms(s,v(sign*.304,.0292,.033),v(sign*.5,-1,0),rx(-1.5),new T.Quaternion(-.445,-sign*.55,sign*.445,.55).normalize())
+   B[s+'Thumb'].quaternion.set(0,0,1,0)
+  }
+ }
+ function prone(plank,rep,f){
+  const root=B.Pelvis
+  const angle=plank?1.509:1.359+.176*rep
+  root.quaternion.copy(rx(angle))
+  const offset=B.RThigh.position.clone().add(B.RKnee.position).add(B.RAnkle.position).applyQuaternion(root.quaternion)
+  root.position.set(0,.2315-offset.y,-.795-offset.z)
+  B.Neck.rotation.x=-.048
+  if(plank)B.Neck.rotation.x+=.01*Math.sin(2*Math.PI*f)
+  root.updateMatrixWorld(true)
+  for(const sign of [-1,1]){
+   const s=sign===-1?'R':'L'
+   orient(B[s+'Ankle'],rx(1.117))
+   const wrist=new T.Quaternion(-.445,-sign*.55,sign*.445,.55).normalize()
+   if(plank){
+    const upper=B[s+'Arm'],lower=B[s+'Elbow']
+    aim(upper,lower.position,v(sign*.055,-1,0),rx(0))
+    aim(lower,B[s+'Roll'].position.clone().add(B[s+'Hand'].position),v(-sign*.18,-.092,1),rx(-1.5))
+    orient(B[s+'Hinge'],turn(upper).slerp(turn(lower),.5))
+    orient(B[s+'Hand'],wrist)
+   }else arms(s,v(sign*.391,.0292,.475),v(sign*.85,0,-1),rx(.1),wrist)
+   B[s+'Thumb'].quaternion.set(0,0,1,0)
+  }
+ }
+ function sumo(rep){
+  const root=B.Pelvis
+  root.position.set(0,.893-.365*rep,-.036-.06*rep)
+  root.quaternion.copy(rx(.055+.335*rep))
+  B.Neck.rotation.x=-.27*rep
+  root.updateMatrixWorld(true)
+  for(const sign of [-1,1]){
+   const s=sign===-1?'R':'L'
+   legs(s,v(sign*.347,.105,-.084),v(sign*(.65+.95*rep),0,1),rx(-.8*rep),q().setFromAxisAngle(v(0,1,0),sign*.49))
+   const chest=turn(B.Chest)
+   const target=point(B.Chest).add(v(sign*.046,.045,.255).applyQuaternion(chest))
+   arms(s,target,v(sign*.39,-1,.06).applyQuaternion(chest),chest.clone().multiply(rx(-.7)))
+   const hand=B[s+'Hand']
+   const direction=v(sign*.028,-.14,.017).applyQuaternion(turn(hand)).normalize()
+   const up=v(-sign*.065,1,.36).normalize().applyQuaternion(chest)
+   orient(hand,q().setFromUnitVectors(direction,up).multiply(turn(hand)))
+  }
+ }
+ let support='L'
+ return {reset,setSupport(side){support=side==='Right'?'R':'L'},pose(id,t){
   const f=(t%4)/4,rep=ramp(f,.04,.46)*(1-ramp(f,.54,.98))
+  if(id===7||id===8)return bridge(id===8,support,f)
+  if(id===9||id===10)return prone(id===9,rep,f)
+  if(id===11)return sumo(rep)
   const wall=id===6,kneel=id===3,full=id===4
   const hip=full?1.00*ramp(f,.15,.49)*(1-ramp(f,.53,.86)):0
   const curl=ramp(f,.02,.37)*(1-ramp(f,.63,.99))
