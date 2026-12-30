@@ -3,22 +3,44 @@ export function stage(model){
  const g=new T.CylinderGeometry(.011,.011,1.27,32).rotateZ(Math.PI/2).translate(0,2.158,.180)
  const bar=new T.Mesh(g,new T.MeshStandardMaterial({color:0x39575b,metalness:.22,roughness:.46}))
  model.scene.add(bar)
- const data=model.cpu()
- const athleteCount=data.p.length
- const extra=g.attributes.position.array.length
- const display={}
- for(const name of ['p','n','rgb','v'])display[name]=new Float32Array(athleteCount+extra)
- display.p.set(g.attributes.position.array,athleteCount)
- display.n.set(g.attributes.normal.array,athleteCount)
- for(let i=athleteCount;i<display.rgb.length;i+=3)display.rgb.set([57,87,91],i)
- const ix=new Uint32Array(data.ix.length+g.index.count)
- ix.set(data.ix);ix.set(Array.from(g.index.array,i=>i+athleteCount/3),data.ix.length)
- display.ix=ix
+ const panel=new T.BoxGeometry(.92,1.51,.038).translate(0,.755,-.38)
+ const wall=new T.Mesh(panel,new T.MeshStandardMaterial({color:0x98b8b8,roughness:.85}))
+ wall.visible=false
+ model.scene.add(wall)
+ function faceCamera(yaw){
+  wall.visible=active===6&&Math.cos(yaw)>=-0.001
+ }
+ let active=-1
+ // Reserve one contiguous set of buffers for the body and optional bar.
+ // Body-only frames use subarrays over the same memory.
+ let display,bodyOnly
+ function allocateFallback(isWall){
+  const prop=isWall?panel:g
+  const mesh=model.body.geometry
+  const size=mesh.attributes.position.count*3
+  const total=size+prop.attributes.position.array.length
+  const ix=new Uint32Array(mesh.index.count+prop.index.count)
+  ix.set(mesh.index.array)
+  for(let j=0;j<prop.index.count;j++)ix[mesh.index.count+j]=prop.index.array[j]+size/3
+  display={ix,isWall}
+  bodyOnly={ix:mesh.index.array}
+  for(const name of ['p','n','rgb','v']){
+   display[name]=new Float32Array(total)
+   bodyOnly[name]=display[name].subarray(0,size)
+  }
+  display.p.set(prop.attributes.position.array,size)
+  display.n.set(prop.attributes.normal.array,size)
+  for(let i=size;i<total;i+=3)display.rgb.set(isWall?[151,185,184]:[57,87,91],i)
+  if(colorArgs)paint(...colorArgs)
+  else for(let i=0;i<colors.count;i++)for(let j=0;j<3;j++)bodyOnly.rgb[3*i+j]=255*(colors.array[4*i+j]/255)**(1/2.2)
+ }
  const colors=model.body.geometry.attributes.color
  const origin=colors.array.slice()
- let prev=''
- function paint(key,red){
-  if(prev===key+':'+red)return
+ let prev='',colorArgs
+ function paint(key,red,refresh=false){
+  const output=bodyOnly?.rgb
+  if(!refresh&&prev===key+':'+red)return
+  colorArgs=[key,red,true]
   prev=key+':'+red
   for(let i=0;i<colors.count;i++){
    const x=Math.abs(model.body.geometry.attributes.position.getX(i)),y=model.body.geometry.attributes.position.getY(i),z=model.body.geometry.attributes.position.getZ(i)
@@ -30,12 +52,18 @@ export function stage(model){
    let main=0,assist=0
    const spot=(cx,cy,rx,ry)=>Math.min(1,Math.max(0,(1-((x-cx)/rx)**2-((y-cy)/ry)**2)*5))
    const gate=(d)=>Math.max(0,Math.min(1,d*40+.5))
-   if(key===0){
+   if(key===0||key===6||key===11){
     main=Math.max(leg?spot(.123,.747,.095,.185)*gate(z+.012):0,(leg||trunk)?spot(.082,.912,.116,.121)*gate(-z-.058):0)
     assist=leg?spot(.124,.72,.091,.149)*gate(-z-.055):0
-   }else if(key===1){
+   }else if(key===1||key===3||key===10){
     main=trunk?Math.max(0,Math.min(1,(r-b-7)/44)):0
     assist=arm?spot(.235,1.35,.079,.116)*gate(-z-.044):0
+   }else if(key===4||key===5||key===9){
+    main=trunk?spot(0,1.16,.088,.168)*gate(z-.045):0
+    assist=trunk?spot(.117,1.144,.05,.115)*gate(z-.018):0
+   }else if(key===7||key===8){
+    main=(trunk||leg)?spot(.08,.918,.114,.119)*gate(-z-.05):0
+    assist=leg?spot(.126,.715,.095,.15)*gate(-z-.044):0
    }else{
     main=trunk?spot(.134+.21*(y-1.26),1.267,.077,.167)*gate(-z-.046):0
     assist=arm?spot(.244,1.314,.067,.091)*gate(z+.012):0
@@ -43,16 +71,17 @@ export function stage(model){
    const base=gray/255,hi=red&&(main||assist),a=hi?Math.min(1,.29+.79*base):base
    const strength=red?Math.max(main,assist):0
    const col=[a,hi?(main?.085:.47)*a:base,hi?.049*a:base].map(q=>base+(q-base)*strength)
-   for(let j=0;j<3;j++){colors.array[4*i+j]=Math.round(255*col[j]);data.rgb[3*i+j]=255*col[j]**(1/2.2)}
+   for(let j=0;j<3;j++){colors.array[4*i+j]=Math.round(255*col[j]);if(output)output[3*i+j]=255*col[j]**(1/2.2)}
   }
-  colors.needsUpdate=true
+ colors.needsUpdate=true
  }
- return {paint,bar,frame(key,t){
-  model.pose(key,t);bar.visible=key===2
+ return {paint,bar,wall,faceCamera,frame(key,t){
+  if(active!==key){active=key;faceCamera(0)}
+  bar.visible=key===2
+  return model.pose(key,t)
  },cpu(key){
-  model.cpu()
-  if(key!==2)return data
-  for(const name of ['p','n','rgb'])display[name].set(data[name])
-  return display
+  if(!display||display.isWall!==(key===6))allocateFallback(key===6)
+  model.skinInto(bodyOnly)
+  return key===2||wall.visible?display:bodyOnly
  }}
 }

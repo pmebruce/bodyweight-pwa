@@ -1,20 +1,37 @@
+import {floorRig} from './floor.js'
 import * as T from '../assets/three.module.js'
 import {GLTFLoader} from '../assets/GLTFLoader.js'
 export async function rig(buffer){
  const {scene,animations}=await new GLTFLoader().parseAsync(buffer,'')
  let body
  scene.traverse(o=>{if(o.isSkinnedMesh)body=o})
+ const floor=floorRig(body)
  const mixer=new T.AnimationMixer(scene)
  const act=animations.map(c=>mixer.clipAction(c))
+ // Compare the uploaded float matrices, never an approximate pose angle.
+ const previous=new Float32Array(body.skeleton.boneMatrices.length)
  let key=-1
  function pose(index,t){
-  if(key!==index){mixer.stopAllAction();act[index].play();key=index}
-  mixer.setTime(t);scene.updateMatrixWorld(true);body.skeleton.update()
+  const changed=key!==index
+  if(changed){
+   mixer.stopAllAction()
+   if(key>=3)floor.reset()
+   if(index<3)act[index].play()
+   key=index
+  }
+  if(index<3)mixer.setTime(t)
+  else {floor.reset();floor.pose(index,t)}
+  scene.updateMatrixWorld(true);body.skeleton.update()
+  const current=body.skeleton.boneMatrices
+  if(changed||current.some((x,i)=>x!==previous[i])){
+   previous.set(current)
+   return true
+  }
+  return false
  }
- const {position,normal,skinWeight,skinIndex,color}=body.geometry.attributes
- const data={p:position.array.slice(),n:normal.array.slice(),v:new Float32Array(position.count*3),ix:body.geometry.index.array,rgb:new Float32Array(position.count*3)}
- for(let i=0;i<position.count;i++)for(let j=0;j<3;j++)data.rgb[3*i+j]=255*(color.array[4*i+j]/255)**(1/2.2)
- function cpu(){
+ const {position,normal,skinWeight,skinIndex}=body.geometry.attributes
+ // The software renderer owns its buffers. WebGL only needs the skeleton.
+ function skinInto(data){
  const m=body.skeleton.boneMatrices,p=position.array,n=normal.array,w=skinWeight.array,id=skinIndex.array
  for(let i=0,l=0;i<p.length;i+=3,l+=4){
  const a=id[l]*16,b=id[l+1]*16,f=w[l+1]/255,g=1-f
@@ -27,5 +44,5 @@ export async function rig(buffer){
  return data
  }
  body.frustumCulled=false
- return {scene,body,pose,cpu,animations}
+ return {scene,body,pose,setSupport:floor.setSupport,skinInto,animations}
 }
