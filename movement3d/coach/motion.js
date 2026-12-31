@@ -8,8 +8,9 @@ export async function rig(buffer){
  const floor=floorRig(body)
  const mixer=new T.AnimationMixer(scene)
  const act=animations.map(c=>mixer.clipAction(c))
- // Compare the uploaded float matrices, never an approximate pose angle.
- const previous=new Float32Array(body.skeleton.boneMatrices.length)
+ // WebGL pads boneMatrices to fit a square texture after the first draw.
+ // Only the first 16 floats per bone describe the pose.
+ const previous=new Float32Array(body.skeleton.bones.length*16)
  // The authored ankle weights extend far up the calf. For bridges and standing drills
  // concentrate the bend around the joint, keeping the sole rigid.
  let savedWeights
@@ -53,11 +54,14 @@ export async function rig(buffer){
   else {floor.reset();floor.pose(index,t)}
   scene.updateMatrixWorld(true);body.skeleton.update()
   const current=body.skeleton.boneMatrices
-  if(changed||current.some((x,i)=>x!==previous[i])){
-   previous.set(current)
-   return true
+  let moved=changed
+  for(let i=0;i<previous.length;i++){
+   if(previous[i]!==current[i]){
+    previous[i]=current[i]
+    moved=true
+   }
   }
-  return false
+  return moved
  }
  const {position,normal,skinWeight,skinIndex}=body.geometry.attributes
  // The software renderer owns its buffers. WebGL only needs the skeleton.
