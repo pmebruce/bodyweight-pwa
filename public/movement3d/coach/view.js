@@ -10,7 +10,7 @@ const $=s=>document.querySelector(s),canvas=$('canvas'),nav=[...document.querySe
 
 const targets=['股四頭肌、臀肌','胸大肌','背闊肌','胸大肌','腹直肌','腹直肌','股四頭肌、臀肌','臀大肌','臀大肌','腹部核心','胸大肌','股四頭肌、臀肌','髖屈肌','臀部外側','腹斜肌','腹斜肌','三角肌、內收肌']
 let key=['squat','pushup','pullup','kneepush','situp','crunch','wallsit','bridge','singlebridge','plank','widepush','sumosquat','march','sideleg','sidecrunch','hula','stepjack'].indexOf(new URLSearchParams(location.search).get('exercise')),time=0,speed=1,playing=false
-let model,renderer,scene,camera,ctx,group,base,red=true,frame=0,last=0,zoom=1,center=.9,yaw=0,pitch=0,crop=false
+let model,renderer,scene,camera,ctx,orbit,red=true,frame=0,last=0,zoom=1,center=.9,yaw=0,pitch=0,crop=false
 const send=(type,position)=>parent.postMessage({type:'movement3d-'+type,position},location.origin)
 let report=0
 window.addEventListener('message',e=>{
@@ -60,7 +60,8 @@ function draw(now){
  const w=canvas.width,h=canvas.height,k=zoom*Math.min(w/[1.27,2.04,1.45,2.02,1.93,1.93,1.29,1.9,2.05,2.22,2.12,1.54,1.5,1.95,1.66,2.12,2.1][key],h/[2.01,1.26,2.57,1.11,1.21,1.02,1.67,1.03,1.39,1.02,1.13,2.02,2.05,2.05,2.05,2.05,2.4][key])
  if(renderer){
   camera.left=-w/2/k;camera.right=-camera.left;camera.top=h/2/k;camera.bottom=-camera.top;camera.updateProjectionMatrix()
-  group.rotation.set(pitch,-yaw,0,'XYZ')
+  // Keep world-space hand and foot targets fixed while orbiting the camera.
+  orbit.rotation.set(-pitch,yaw,0,'YXZ')
   camera.position.y=center*Math.cos(pitch);camera.position.z=4
   renderer.render(scene,camera)
  }else ctx.putImageData(new ImageData(render(demo.cpu(key),w,h,yaw,pitch,k,center,true),w,h),0,0)
@@ -87,9 +88,9 @@ async function start(){
  if(gl){
   renderer=new T.WebGLRenderer({canvas,context:gl,alpha:true,antialias:true})
   scene=new T.Scene();camera=new T.OrthographicCamera(-1,1,1,-1,.01,15)
-  group=new T.Group();group.add(athlete.scene);scene.add(group)
+  orbit=new T.Group();scene.add(athlete.scene,orbit)
   const keyLight=new T.DirectionalLight(0xffffff,1.58);keyLight.position.set(-3,5,5)
-  scene.add(keyLight,new T.AmbientLight(0xffffff,1.94))
+  orbit.add(camera,keyLight,new T.AmbientLight(0xffffff,1.94))
  }else ctx=canvas.getContext('2d')
  model=athlete;demo=stage(model)
  if(key===8){
