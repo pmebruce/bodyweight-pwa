@@ -64,6 +64,17 @@ export function stage(model){
    }else if(key===7||key===8){
     main=(trunk||leg)?spot(.08,.918,.114,.119)*gate(-z-.05):0
     assist=leg?spot(.126,.715,.095,.15)*gate(-z-.044):0
+   }else if(key===12){
+    main=(leg||trunk)?spot(.105,.921,.077,.092)*gate(z-.015):0
+    assist=leg?spot(.123,.734,.092,.16)*gate(z+.01):0
+   }else if(key===13){
+    main=(leg||trunk)?spot(.169,.946,.065,.112)*gate(-z+.04):0
+   }else if(key===14||key===15){
+    main=trunk?spot(.122,1.126,.052,.131)*gate(z+.05):0
+    assist=trunk?spot(.02,1.166,.08,.137)*gate(z-.04):0
+   }else if(key===16){
+    main=Math.max((arm||trunk)?spot(.195,1.432,.078,.094):0,leg?spot(.069,.808,.044,.108):0)
+    assist=leg?spot(.133,.721,.075,.143)*gate(z+.018):0
    }else{
     main=trunk?spot(.134+.21*(y-1.26),1.267,.077,.167)*gate(-z-.046):0
     assist=arm?spot(.244,1.314,.067,.091)*gate(z+.012):0
