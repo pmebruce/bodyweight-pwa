@@ -25,6 +25,10 @@ export function floorRig(body){
  const B=Object.fromEntries(body.skeleton.bones.map(b=>[b.name,b]))
  const bind=body.skeleton.bones.map(b=>[b,b.position.clone(),b.quaternion.clone()])
  function reset(){for(const [b,p,r] of bind){b.position.copy(p);b.quaternion.copy(r)}}
+ // Spread both thumbs toward the index side. Account for the higher plank wrist.
+ function floorThumb(s,sign,plank=false){
+  B[s+'Thumb'].rotation.set(-.30,0,sign*(plank ? .205 : .255))
+ }
  function legs(s,foot,kneePole,basis,ankle){
   const thigh=B[s+'Thigh'],knee=B[s+'Knee'],shin=B[s+'Ankle']
   const hip=point(thigh)
@@ -66,7 +70,7 @@ export function floorRig(body){
     orient(B[s+'HipFold'],turn(root).slerp(a,.3))
    }else legs(s,v(sign*.122,.105,.335),v(sign*.02,1,.22),rx(-1.45),rx(0))
    arms(s,v(sign*.304,.0292,.033),v(sign*.5,-1,0),rx(-1.5),new T.Quaternion(-.445,-sign*.55,sign*.445,.55).normalize())
-   B[s+'Thumb'].quaternion.set(0,0,1,0)
+   floorThumb(s,sign)
   }
  }
  function prone(plank,rep,f){
@@ -89,7 +93,7 @@ export function floorRig(body){
     orient(B[s+'Hinge'],turn(upper).slerp(turn(lower),.5))
     orient(B[s+'Hand'],wrist)
    }else arms(s,v(sign*.391,.0292,.475),v(sign*.85,0,-1),rx(.1),wrist)
-   B[s+'Thumb'].quaternion.set(0,0,1,0)
+   floorThumb(s,sign,plank)
   }
  }
  function sumo(rep){
@@ -222,7 +226,7 @@ export function floorRig(body){
     orient(B[s+'Patella'],rx((angle+2.06)/2))
     orient(B[s+'Ankle'],rx(1.7))
     arms(s,v(sign*.269,.0292,.46),v(sign*.55,0,-1),rx(.1),new T.Quaternion(-.445,-sign*.55,sign*.445,.55).normalize())
-    B[s+'Thumb'].quaternion.set(0,0,1,0)
+    floorThumb(s,sign)
    }else{
     const foot=wall?v(sign*.162,.105,.146):v(sign*.15,.105,.575)
     legs(s,foot,wall?v(sign*.16,0,1):v(sign*.14,1,0),rx(-1.22),rx(0))
