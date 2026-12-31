@@ -21,8 +21,8 @@ export default function AnatomyView({ id, children, coach }: { id: string; coach
   const pick = (index: number) => { select(index); setZoom(false) }
   return <>
     <div className="atlas-switch" role="group" aria-label="示範模式">
-      <button aria-pressed={mode === 'classic'} onClick={() => setMode('classic')}>3D 示範</button>
-      {coach && <button aria-pressed={mode === 'coach'} onClick={() => setMode('coach')}>新教練</button>}
+      <button aria-pressed={mode === 'classic'} onClick={() => setMode('classic')}>左馬介</button>
+      {coach && <button aria-pressed={mode === 'coach'} onClick={() => setMode('coach')}>魁男塾</button>}
       <button aria-pressed={open} onClick={() => setMode('atlas')}>肌肉圖解</button>
     </div>
     {mode === 'coach' ? coach : !open ? children : <section className="atlas-sheet">
