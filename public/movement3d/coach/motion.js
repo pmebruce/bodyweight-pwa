@@ -10,10 +10,10 @@ export async function rig(buffer){
  const act=animations.map(c=>mixer.clipAction(c))
  // Compare the uploaded float matrices, never an approximate pose angle.
  const previous=new Float32Array(body.skeleton.boneMatrices.length)
- // The authored ankle weights extend far up the calf. For bridge poses
+ // The authored ankle weights extend far up the calf. For bridges and standing drills
  // concentrate the bend around the joint, keeping the sole rigid.
  let savedWeights
- function bridgeWeights(active){
+ function ankleWeights(active){
   if(active===!!savedWeights)return
   const weights=skinWeight.array
   if(active){
@@ -43,7 +43,7 @@ export async function rig(buffer){
  function pose(index,t){
   const changed=key!==index
   if(changed){
-   bridgeWeights(index===7||index===8)
+   ankleWeights(index===7||index===8||index>=12)
    mixer.stopAllAction()
    if(key>=3)floor.reset()
    if(index<3)act[index].play()
