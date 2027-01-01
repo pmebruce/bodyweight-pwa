@@ -55,10 +55,22 @@ export function stage(model){
    let main=0,assist=0
    const spot=(cx,cy,rx,ry)=>Math.min(1,Math.max(0,(1-((x-cx)/rx)**2-((y-cy)/ry)**2)*5))
    const gate=(d)=>Math.max(0,Math.min(1,d*40+.5))
-   if(key===21){
+   if(key===23){
+    main=leg?spot(.121,.72,.092,.17)*gate(-z-.04):0
+    assist=leg?spot(.13,.36,.086,.13)*gate(-z-.044):0
+   }else if(key===24||key===25){
+    main=(arm||trunk)?spot(.195,1.432,.078,.094):0
+    if(key===24){
+     if(leg)main=spot(.13,.36,.086,.13)*gate(-z-.044)
+     assist=leg?spot(.133,.721,.075,.143)*gate(z+.018):0
+    }else assist=trunk?spot(.081,1.467,.09,.09)*gate(-z-.04):0
+   }else if(key===26){
+    main=trunk?spot(.122,1.126,.052,.131)*gate(z+.05):0
+    assist=trunk?spot(.149,1.28,.068,.14)*gate(-z-.046):0
+   }else if(key===21){
     main=Math.max(leg?spot(.123,.715,.092,.165)*gate(-z-.04):0,(leg||trunk)?spot(.082,.912,.116,.121)*gate(-z-.058):0)
     assist=trunk?spot(.07,1.116,.13,.15)*gate(-z):0
-   }else if(key===0||key===6||key===11||key>=17){
+   }else if(key===0||key===6||key===11||(key>=17&&key<=20)){
     main=Math.max(leg?spot(.123,.747,.095,.185)*gate(z+.012):0,(leg||trunk)?spot(.082,.912,.116,.121)*gate(-z-.058):0)
     assist=leg?spot(.124,.72,.091,.149)*gate(-z-.055):0
     if(key===18&&leg)assist=Math.max(assist,spot(.064,.796,.052,.118))
@@ -71,7 +83,7 @@ export function stage(model){
    }else if(key===7||key===8){
     main=(trunk||leg)?spot(.08,.918,.114,.119)*gate(-z-.05):0
     assist=leg?spot(.126,.715,.095,.15)*gate(-z-.044):0
-   }else if(key===12){
+   }else if(key===12||key===22){
     main=(leg||trunk)?spot(.105,.921,.077,.092)*gate(z-.015):0
     assist=leg?spot(.123,.734,.092,.16)*gate(z+.01):0
    }else if(key===13){

@@ -213,6 +213,12 @@ export function floorRig(body){
    clasp(s,sign)
   }
  }
+ function soleHeight(a){
+  // Height of the ankle above the lowest point of the rolling sole.
+    const c=Math.cos(a),d=Math.sin(a)
+    return .0016+Math.max(.1034*c+.1857*d,.0955*c+.2061*d,
+      .0929*c+.2106*d,.0902*c+.213*d,.0876*c+.2143*d)
+ }
  function split(id,f,side){
   const fixed=id===19,reverse=id===20
   const root=B.Pelvis
@@ -244,10 +250,7 @@ export function floorRig(body){
     const a=1.25*roll
     ankle=rx(a)
     foot.z=(reverse?.445-.985*step:-.54)+.186*(1-Math.cos(a))+.103*Math.sin(a)
-    // Height of the ankle above the lowest point of the rolling sole.
-    const c=Math.cos(a),d=Math.sin(a)
-    foot.y=.0016+Math.max(.1034*c+.1857*d,.0955*c+.2061*d,
-      .0929*c+.2106*d,.0902*c+.213*d,.0876*c+.2143*d)
+    foot.y=soleHeight(a)
     if(reverse)foot.y+=.095*swing
    }
    legs(s,foot,v(sign*.04,0,1),rx(front?-.16-1.14*bend-.47*swing:.2),ankle)
@@ -283,9 +286,98 @@ export function floorRig(body){
    aim(B[s+'Hand'],v(dir*.028,-.14,.017),v(-dir*.08,-1,.11),turn(elbow))
   }
  }
+ // Foot contact measured on the coach mesh, with the ankle rolling over the forefoot.
+ function running(id,f){
+  const kick=id===23,phase=f*2*Math.PI,wave=Math.sin(phase)
+  const root=B.Pelvis
+  const flight=Math.max(0,1-(wave/.45)**2)
+  root.position.set(.055*wave,.908+.066*(1-wave*wave),-.017)
+  root.rotation.set(kick?.108:.055,.095*wave,.027*wave)
+  B.Chest.rotation.y=-.238*wave
+  B.Neck.rotation.set(-.05,.105*wave,0)
+  root.updateMatrixWorld(true)
+  for(const sign of [-1,1]){
+   const s=sign<0?'R':'L',swing=sign*wave
+   const lift=ramp(-swing,-.22,.99)
+   const a=.065+.215*(1-ramp(swing,0,.91))
+   const foot=v(sign*.115,soleHeight(a)+.033*flight,-.042+.186*(1-Math.cos(a))+.103*Math.sin(a))
+   const hip=point(B[s+'Thigh'])
+   if(kick){
+    foot.lerp(hip.add(v(sign*.026,-.155,-.329)),lift)
+   }else{
+    foot.lerp(hip.add(v(sign*.02,-.414,.362)),lift)
+   }
+   legs(s,foot,v(sign*.075,0,1),rx(-.27-(kick?.03:1.21)*lift),rx(a+(kick?.74:.09)*lift))
+   const arm=B[s+'Arm'],elbow=B[s+'Elbow']
+   const drive=sign*Math.sin(phase-.12)*(kick?.69:1)
+   aim(arm,elbow.position,v(sign*.25,-1,.99*drive),rx(-.65*drive))
+   aim(elbow,B[s+'Roll'].position.clone().add(B[s+'Hand'].position),v(-sign*.23,.13+.97*drive,1),rx(-1.48-.62*drive))
+   orient(B[s+'Hinge'],turn(arm).slerp(turn(elbow),.5))
+   B[s+'Fingers'].rotation.x=-.68
+   B[s+'Tips'].rotation.x=-.67
+  }
+ }
+ function cardio(id,f){
+  const jack=id===24,circle=id===25
+  const beat=f*2%1,half=f<.5?1:-1
+  const u=2*Math.min(beat,1-beat)
+  const travel=ramp(beat,.19,.81)
+  const open=half>0?travel:1-travel
+  const air=Math.max(0,1-((beat-.5)/.31)**2)
+  const reach=ramp(u,.05,.6),bend=ramp(u,.35,.6)
+  const angle=8*Math.PI*(1-Math.abs(2*f-1))
+  const root=B.Pelvis
+  if(jack){
+   root.position.set(0,.874-.055*open+.101*ramp(u,0,.38)+.078*air,-.038)
+  }else if(circle){
+   root.position.set(0,.914,-.035)
+   B.Chest.rotation.x=.025*Math.cos(angle)
+   B.Neck.rotation.x=-B.Chest.rotation.x
+  }else{
+   root.position.set(-half*.052*bend,.92,-.035)
+   B.Lumbar.rotation.z=-half*.20*bend
+   B.Spine.rotation.z=-half*.23*bend
+   B.Chest.rotation.z=-half*.18*bend
+   B.Neck.rotation.z=half*.15*bend
+  }
+  root.updateMatrixWorld(true)
+  for(const sign of [-1,1]){
+   const s=sign<0?'R':'L'
+   const roll=jack?.248*ramp(u,0,.46):0
+   const width=jack?.091+.303*open:circle?.242:.177
+   const foot=v(sign*width,soleHeight(roll)+.088*air*Number(jack),-.034+.186*(1-Math.cos(roll))+.103*Math.sin(roll))
+   legs(s,foot,v(sign*(jack?.09+.32*open:.11),0,1),rx(-.28),rx(roll))
+   let rest
+   if(!jack&&!circle&&(sign===half||u<.19)){
+    hipHand(s,sign)
+    if(sign===half)continue
+    rest=['Arm','Elbow','Hand','Hinge'].map(name=>{
+     const bone=B[s+name]
+     return [bone,bone.quaternion.clone()]
+    })
+   }
+   const chest=turn(B.Chest)
+   const sweep=jack?ramp(beat,.03,.97):reach
+   const amount=jack?(half>0?sweep:1-sweep):reach
+   const a=circle?1.57+.39*Math.sin(angle):.285+(jack?2.78:2.92)*amount
+   const fore=circle?a-.065:jack?a-.08+.34*amount:a+.39*reach
+   const z=circle?.41*Math.cos(angle):jack?.07:.115
+   B[s+'Collar'].rotation.z=sign*(circle?.17+.065*Math.sin(angle):.39*amount)
+   const dir=(x,d)=>v(sign*Math.sin(x),-Math.cos(x),d).applyQuaternion(chest)
+   const rot=x=>chest.clone().multiply(q().setFromAxisAngle(v(0,0,1),sign*(x-.41)))
+   const arm=B[s+'Arm'],elbow=B[s+'Elbow']
+   aim(arm,elbow.position,dir(a,z),rot(a))
+   aim(elbow,B[s+'Roll'].position.clone().add(B[s+'Hand'].position),dir(fore,z+.105),rot(fore))
+   orient(B[s+'Hinge'],turn(arm).slerp(turn(elbow),.5))
+   aim(B[s+'Hand'],v(sign*.028,-.14,.017),dir(fore+(circle?0:.12*amount),z+.11),rot(fore))
+   if(rest)for(const [bone,start] of rest)bone.quaternion.slerp(start,1-ramp(u,0,.19))
+  }
+ }
  let support='L'
  return {reset,setSupport(side){support=side==='Right'?'R':'L'},pose(id,t){
   const f=(t%4)/4,rep=ramp(f,.04,.46)*(1-ramp(f,.54,.98))
+  if(id>=24)return cardio(id,f)
+  if(id>=22)return running(id,f)
   if(id===21)return hinge(rep,support)
   if(id===18)return lateral(f)
   if(id>=17)return split(id,f,support)

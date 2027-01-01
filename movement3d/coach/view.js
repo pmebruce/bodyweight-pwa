@@ -8,8 +8,12 @@ const due=cadence()
 let demo
 const $=s=>document.querySelector(s),canvas=$('canvas'),nav=[...document.querySelectorAll('nav button')],angles=[0,.78,Math.PI/2,Math.PI]
 
-const targets=['股四頭肌、臀肌','胸大肌','背闊肌','胸大肌','腹直肌','腹直肌','股四頭肌、臀肌','臀大肌','臀大肌','腹部核心','胸大肌','股四頭肌、臀肌','髖屈肌','臀部外側','腹斜肌','腹斜肌','三角肌、內收肌','股四頭肌、臀肌','股四頭肌、臀肌','股四頭肌、臀肌','股四頭肌、臀肌','臀肌、腿後肌']
-let key=['squat','pushup','pullup','kneepush','situp','crunch','wallsit','bridge','singlebridge','plank','widepush','sumosquat','march','sideleg','sidecrunch','hula','stepjack','lunge','sidelunge','bulgarian','revlunge','singlehinge'].indexOf(new URLSearchParams(location.search).get('exercise')),time=0,speed=1,playing=false
+function rate(id){
+ if(id>=22)return [4,4,3,.5,.4][id-22]
+ return id===12?2:id===17||id===20?.75:1
+}
+const targets=['股四頭肌、臀肌','胸大肌','背闊肌','胸大肌','腹直肌','腹直肌','股四頭肌、臀肌','臀大肌','臀大肌','腹部核心','胸大肌','股四頭肌、臀肌','髖屈肌','臀部外側','腹斜肌','腹斜肌','三角肌、內收肌','股四頭肌、臀肌','股四頭肌、臀肌','股四頭肌、臀肌','股四頭肌、臀肌','臀肌、腿後肌','髖屈肌','腿後肌','三角肌、小腿','三角肌','腹斜肌']
+let key=['squat','pushup','pullup','kneepush','situp','crunch','wallsit','bridge','singlebridge','plank','widepush','sumosquat','march','sideleg','sidecrunch','hula','stepjack','lunge','sidelunge','bulgarian','revlunge','singlehinge','highknees','buttkick','jack','armcircle','sidebend'].indexOf(new URLSearchParams(location.search).get('exercise')),time=0,speed=1,playing=false
 let model,renderer,scene,camera,ctx,orbit,red=true,frame=0,last=0,zoom=1,center=.9,yaw=0,pitch=0,crop=false
 const send=(type,position)=>parent.postMessage({type:'movement3d-'+type,position},location.origin)
 let report=0
@@ -49,7 +53,7 @@ if('IntersectionObserver' in window){
 function draw(now){
  frame=0;if(!model||!visible||document.hidden)return
  if(playing&&!due(now,dirty)){queue(false);return}
- if(playing&&last)time=(time+Math.min(.2,(now-last)/1000)*speed*(key===12?2:key===17||key===20?.75:1))%4
+ if(playing&&last)time=(time+Math.min(.2,(now-last)/1000)*speed*rate(key))%4
  last=playing?now:0
  if(playing&&now-report>80){send('progress',time/4);report=now}
  const changed=demo.frame(key,time)
@@ -57,7 +61,7 @@ function draw(now){
  if(playing)queue(false)
  if(!changed&&!dirty)return
  dirty=false
- const w=canvas.width,h=canvas.height,k=zoom*Math.min(w/[1.27,2.04,1.45,2.02,1.93,1.93,1.29,1.9,2.05,2.22,2.12,1.54,1.5,1.95,1.66,2.12,2.1,1.68,1.67,1.86,1.68,2.35][key],h/[2.01,1.26,2.57,1.11,1.21,1.02,1.67,1.03,1.39,1.02,1.13,2.02,2.05,2.05,2.05,2.05,2.4,2.04,1.96,2.04,2.04,2.04][key])
+ const w=canvas.width,h=canvas.height,k=zoom*Math.min(w/[1.27,2.04,1.45,2.02,1.93,1.93,1.29,1.9,2.05,2.22,2.12,1.54,1.5,1.95,1.66,2.12,2.1,1.68,1.67,1.86,1.68,2.35,1.42,1.64,2.05,2.08,1.89][key],h/[2.01,1.26,2.57,1.11,1.21,1.02,1.67,1.03,1.39,1.02,1.13,2.02,2.05,2.05,2.05,2.05,2.4,2.04,1.96,2.04,2.04,2.04,2.05,2.05,2.4,2.07,2.35][key])
  if(renderer){
   camera.left=-w/2/k;camera.right=-camera.left;camera.top=h/2/k;camera.bottom=-camera.top;camera.updateProjectionMatrix()
   // Keep world-space hand and foot targets fixed while orbiting the camera.
@@ -121,13 +125,13 @@ async function start(){
 }
 function reset(){
  crop=false
- center=[.92,.39,1.24,.35,.48,.31,.73,.32,.54,.25,.32,.9,.9,.9,.9,.9,1.07,.9,.86,.9,.9,.9][key];zoom=1;pitch=key===1?.15:0;yaw=angles[[0,2,2,2,2,2,2,2,2,2,1,0,1,0,0,0,0,1,0,1,1,2][key]];ui()
+ center=[.92,.39,1.24,.35,.48,.31,.73,.32,.54,.25,.32,.9,.9,.9,.9,.9,1.07,.9,.86,.9,.9,.9,.92,.92,1.1,.94,1.06][key];zoom=1;pitch=key===1?.15:0;yaw=angles[[0,2,2,2,2,2,2,2,2,2,1,0,1,0,0,0,0,1,0,1,1,2,1,2,0,1,0][key]];ui()
 }
 nav.forEach((b,i)=>b.onclick=()=>{yaw=angles[i];pitch=0;ui()})
-$('#crop').onclick=()=>{crop=!crop;center=crop?[.62,.31,1.88,.28,.42,.33,.58,.32,.42,.25,.34,.66,.82,.8,1.16,1.18,1.15,.64,.71,.64,.64,.81][key]:[.92,.39,1.24,.35,.48,.31,.73,.32,.54,.25,.32,.9,.9,.9,.9,.9,1.07,.9,.86,.9,.9,.9][key];zoom=crop?[1.55,1.52,1.48,1.31,1.26,1.26,1.42,1.45,1.34,1.32,1.33,1.42,1.42,1.38,1.42,1.42,1.32,1.32,1.27,1.22,1.32,1.19][key]:1;pitch=0;ui()}
+$('#crop').onclick=()=>{crop=!crop;center=crop?[.62,.31,1.88,.28,.42,.33,.58,.32,.42,.25,.34,.66,.82,.8,1.16,1.18,1.15,.64,.71,.64,.64,.81,.82,.65,1.12,1.44,1.38][key]:[.92,.39,1.24,.35,.48,.31,.73,.32,.54,.25,.32,.9,.9,.9,.9,.9,1.07,.9,.86,.9,.9,.9,.92,.92,1.1,.94,1.06][key];zoom=crop?[1.55,1.52,1.48,1.31,1.26,1.26,1.42,1.45,1.34,1.32,1.33,1.42,1.42,1.38,1.42,1.42,1.32,1.32,1.27,1.22,1.32,1.19,1.4,1.4,1.27,1.32,1.35][key]:1;pitch=0;ui()}
 $('#reset').onclick=reset
 $('#color').onclick=()=>{red=!red;tint()}
-$('#peak').onclick=()=>{playing=false;time=key>=12&&key!==19&&key!==21?1:2;send('freeze',time/4);ui()}
+$('#peak').onclick=()=>{playing=false;time=key>=12&&key!==19&&key!==21&&key!==24?1:2;send('freeze',time/4);ui()}
 const pointers=new Map(),clamp=(v,a,b)=>Math.max(a,Math.min(v,b))
 canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,e);ui()}
 canvas.onpointermove=e=>{
