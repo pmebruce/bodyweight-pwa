@@ -8,8 +8,8 @@ const due=cadence()
 let demo
 const $=s=>document.querySelector(s),canvas=$('canvas'),nav=[...document.querySelectorAll('nav button')],angles=[0,.78,Math.PI/2,Math.PI]
 
-const targets=['股四頭肌、臀肌','胸大肌','背闊肌','胸大肌','腹直肌','腹直肌','股四頭肌、臀肌','臀大肌','臀大肌','腹部核心','胸大肌','股四頭肌、臀肌','髖屈肌','臀部外側','腹斜肌','腹斜肌','三角肌、內收肌']
-let key=['squat','pushup','pullup','kneepush','situp','crunch','wallsit','bridge','singlebridge','plank','widepush','sumosquat','march','sideleg','sidecrunch','hula','stepjack'].indexOf(new URLSearchParams(location.search).get('exercise')),time=0,speed=1,playing=false
+const targets=['股四頭肌、臀肌','胸大肌','背闊肌','胸大肌','腹直肌','腹直肌','股四頭肌、臀肌','臀大肌','臀大肌','腹部核心','胸大肌','股四頭肌、臀肌','髖屈肌','臀部外側','腹斜肌','腹斜肌','三角肌、內收肌','股四頭肌、臀肌','股四頭肌、臀肌','股四頭肌、臀肌','股四頭肌、臀肌','臀肌、腿後肌']
+let key=['squat','pushup','pullup','kneepush','situp','crunch','wallsit','bridge','singlebridge','plank','widepush','sumosquat','march','sideleg','sidecrunch','hula','stepjack','lunge','sidelunge','bulgarian','revlunge','singlehinge'].indexOf(new URLSearchParams(location.search).get('exercise')),time=0,speed=1,playing=false
 let model,renderer,scene,camera,ctx,orbit,red=true,frame=0,last=0,zoom=1,center=.9,yaw=0,pitch=0,crop=false
 const send=(type,position)=>parent.postMessage({type:'movement3d-'+type,position},location.origin)
 let report=0
@@ -49,7 +49,7 @@ if('IntersectionObserver' in window){
 function draw(now){
  frame=0;if(!model||!visible||document.hidden)return
  if(playing&&!due(now,dirty)){queue(false);return}
- if(playing&&last)time=(time+Math.min(.2,(now-last)/1000)*speed*(key===12?2:1))%4
+ if(playing&&last)time=(time+Math.min(.2,(now-last)/1000)*speed*(key===12?2:key===17||key===20?.75:1))%4
  last=playing?now:0
  if(playing&&now-report>80){send('progress',time/4);report=now}
  const changed=demo.frame(key,time)
@@ -57,7 +57,7 @@ function draw(now){
  if(playing)queue(false)
  if(!changed&&!dirty)return
  dirty=false
- const w=canvas.width,h=canvas.height,k=zoom*Math.min(w/[1.27,2.04,1.45,2.02,1.93,1.93,1.29,1.9,2.05,2.22,2.12,1.54,1.5,1.95,1.66,2.12,2.1][key],h/[2.01,1.26,2.57,1.11,1.21,1.02,1.67,1.03,1.39,1.02,1.13,2.02,2.05,2.05,2.05,2.05,2.4][key])
+ const w=canvas.width,h=canvas.height,k=zoom*Math.min(w/[1.27,2.04,1.45,2.02,1.93,1.93,1.29,1.9,2.05,2.22,2.12,1.54,1.5,1.95,1.66,2.12,2.1,1.68,1.67,1.86,1.68,2.35][key],h/[2.01,1.26,2.57,1.11,1.21,1.02,1.67,1.03,1.39,1.02,1.13,2.02,2.05,2.05,2.05,2.05,2.4,2.04,1.96,2.04,2.04,2.04][key])
  if(renderer){
   camera.left=-w/2/k;camera.right=-camera.left;camera.top=h/2/k;camera.bottom=-camera.top;camera.updateProjectionMatrix()
   // Keep world-space hand and foot targets fixed while orbiting the camera.
@@ -93,31 +93,41 @@ async function start(){
   orbit.add(camera,keyLight,new T.AmbientLight(0xffffff,1.94))
  }else ctx=canvas.getContext('2d')
  model=athlete;demo=stage(model)
- if(key===8){
-  const guided=new URLSearchParams(location.search).get('support')
-  let side=guided==='Right'?'Right':'Left'
-  const button=$('#support')
-  button.hidden=false
+ const guided=new URLSearchParams(location.search).get('support')
+ const button=$('#support')
+ let side=guided==='Right'?'Right':'Left'
+ function select(){
+  button.hidden=![8,19,21].includes(key)
+  if(button.hidden)return
+  model.setSupport(side)
   button.disabled=!!guided
-  function select(){
-   model.setSupport(side)
-   button.textContent=side==='Right'?'右腳撐地':'左腳撐地'
-   queue()
+  button.textContent=(side==='Right'?'右腳':'左腳')+(key===19?'在前':'撐地')
+  queue()
+ }
+ button.onclick=()=>{side=side==='Left'?'Right':'Left';select()}
+ select()
+ if(key===17){
+  const variants=$('#variants')
+  variants.hidden=false
+  variants.onchange=()=>{
+   key=Number(variants.value)
+   time=last=0
+   send(playing?'progress':'freeze',0)
+   select()
+   reset()
   }
-  button.onclick=()=>{side=side==='Left'?'Right':'Left';select()}
-  select()
  }
  $('#load').hidden=true;size();tint();send('ready')
 }
 function reset(){
  crop=false
- center=[.92,.39,1.24,.35,.48,.31,.73,.32,.54,.25,.32,.9,.9,.9,.9,.9,1.07][key];zoom=1;pitch=key===1?.15:0;yaw=angles[[0,2,2,2,2,2,2,2,2,2,1,0,1,0,0,0,0][key]];ui()
+ center=[.92,.39,1.24,.35,.48,.31,.73,.32,.54,.25,.32,.9,.9,.9,.9,.9,1.07,.9,.86,.9,.9,.9][key];zoom=1;pitch=key===1?.15:0;yaw=angles[[0,2,2,2,2,2,2,2,2,2,1,0,1,0,0,0,0,1,0,1,1,2][key]];ui()
 }
 nav.forEach((b,i)=>b.onclick=()=>{yaw=angles[i];pitch=0;ui()})
-$('#crop').onclick=()=>{crop=!crop;center=crop?[.62,.31,1.88,.28,.42,.33,.58,.32,.42,.25,.34,.66,.82,.8,1.16,1.18,1.15][key]:[.92,.39,1.24,.35,.48,.31,.73,.32,.54,.25,.32,.9,.9,.9,.9,.9,1.07][key];zoom=crop?[1.55,1.52,1.48,1.31,1.26,1.26,1.42,1.45,1.34,1.32,1.33,1.42,1.42,1.38,1.42,1.42,1.32][key]:1;pitch=0;ui()}
+$('#crop').onclick=()=>{crop=!crop;center=crop?[.62,.31,1.88,.28,.42,.33,.58,.32,.42,.25,.34,.66,.82,.8,1.16,1.18,1.15,.64,.71,.64,.64,.81][key]:[.92,.39,1.24,.35,.48,.31,.73,.32,.54,.25,.32,.9,.9,.9,.9,.9,1.07,.9,.86,.9,.9,.9][key];zoom=crop?[1.55,1.52,1.48,1.31,1.26,1.26,1.42,1.45,1.34,1.32,1.33,1.42,1.42,1.38,1.42,1.42,1.32,1.32,1.27,1.22,1.32,1.19][key]:1;pitch=0;ui()}
 $('#reset').onclick=reset
 $('#color').onclick=()=>{red=!red;tint()}
-$('#peak').onclick=()=>{playing=false;time=key>=12?1:2;send('freeze',time/4);ui()}
+$('#peak').onclick=()=>{playing=false;time=key>=12&&key!==19&&key!==21?1:2;send('freeze',time/4);ui()}
 const pointers=new Map(),clamp=(v,a,b)=>Math.max(a,Math.min(v,b))
 canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,e);ui()}
 canvas.onpointermove=e=>{

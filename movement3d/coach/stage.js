@@ -7,6 +7,10 @@ export function stage(model){
  const wall=new T.Mesh(panel,new T.MeshStandardMaterial({color:0x98b8b8,roughness:.85}))
  wall.visible=false
  model.scene.add(wall)
+ const block=new T.BoxGeometry(.66,.33,.36).translate(0,.165,-.61)
+ const bench=new T.Mesh(block,new T.MeshStandardMaterial({color:0x486662,roughness:.75}))
+ bench.visible=false
+ model.scene.add(bench)
  function faceCamera(yaw){
   wall.visible=active===6&&Math.cos(yaw)>=-0.001
  }
@@ -14,15 +18,14 @@ export function stage(model){
  // Reserve one contiguous set of buffers for the body and optional bar.
  // Body-only frames use subarrays over the same memory.
  let display,bodyOnly
- function allocateFallback(isWall){
-  const prop=isWall?panel:g
+ function allocateFallback(prop){
   const mesh=model.body.geometry
   const size=mesh.attributes.position.count*3
   const total=size+prop.attributes.position.array.length
   const ix=new Uint32Array(mesh.index.count+prop.index.count)
   ix.set(mesh.index.array)
   for(let j=0;j<prop.index.count;j++)ix[mesh.index.count+j]=prop.index.array[j]+size/3
-  display={ix,isWall}
+  display={ix,prop}
   bodyOnly={ix:mesh.index.array}
   for(const name of ['p','n','rgb','v']){
    display[name]=new Float32Array(total)
@@ -30,7 +33,7 @@ export function stage(model){
   }
   display.p.set(prop.attributes.position.array,size)
   display.n.set(prop.attributes.normal.array,size)
-  for(let i=size;i<total;i+=3)display.rgb.set(isWall?[151,185,184]:[57,87,91],i)
+  for(let i=size;i<total;i+=3)display.rgb.set(prop===block?[78,112,109]:prop===panel?[151,185,184]:[57,87,91],i)
   if(colorArgs)paint(...colorArgs)
   else for(let i=0;i<colors.count;i++)for(let j=0;j<3;j++)bodyOnly.rgb[3*i+j]=255*(colors.array[4*i+j]/255)**(1/2.2)
  }
@@ -52,9 +55,13 @@ export function stage(model){
    let main=0,assist=0
    const spot=(cx,cy,rx,ry)=>Math.min(1,Math.max(0,(1-((x-cx)/rx)**2-((y-cy)/ry)**2)*5))
    const gate=(d)=>Math.max(0,Math.min(1,d*40+.5))
-   if(key===0||key===6||key===11){
+   if(key===21){
+    main=Math.max(leg?spot(.123,.715,.092,.165)*gate(-z-.04):0,(leg||trunk)?spot(.082,.912,.116,.121)*gate(-z-.058):0)
+    assist=trunk?spot(.07,1.116,.13,.15)*gate(-z):0
+   }else if(key===0||key===6||key===11||key>=17){
     main=Math.max(leg?spot(.123,.747,.095,.185)*gate(z+.012):0,(leg||trunk)?spot(.082,.912,.116,.121)*gate(-z-.058):0)
     assist=leg?spot(.124,.72,.091,.149)*gate(-z-.055):0
+    if(key===18&&leg)assist=Math.max(assist,spot(.064,.796,.052,.118))
    }else if(key===1||key===3||key===10){
     main=trunk?Math.max(0,Math.min(1,(r-b-7)/44)):0
     assist=arm?spot(.235,1.35,.079,.116)*gate(-z-.044):0
@@ -88,11 +95,13 @@ export function stage(model){
  }
  return {paint,bar,wall,faceCamera,frame(key,t){
   if(active!==key){active=key;faceCamera(0)}
+  bench.visible=key===19
   bar.visible=key===2
   return model.pose(key,t)
  },cpu(key){
-  if(!display||display.isWall!==(key===6))allocateFallback(key===6)
+  const prop=key===19?block:key===6?panel:g
+  if(display?.prop!==prop)allocateFallback(prop)
   model.skinInto(bodyOnly)
-  return key===2||wall.visible?display:bodyOnly
+  return key===2||wall.visible||bench.visible?display:bodyOnly
  }}
 }

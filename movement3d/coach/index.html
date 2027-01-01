@@ -1,5 +1,5 @@
 <!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>新教練動作示範</title>
+<title>魁男塾動作示範</title>
 <style>
 body{margin:0;background:radial-gradient(white,#e9f1ee);height:100dvh;display:flex;flex-direction:column;font:600 13px system-ui;color:#24493e}
 canvas{width:100%;min-height:0;flex:1;touch-action:none}
@@ -10,10 +10,18 @@ button[aria-pressed=true]{background:#235949;color:white}
 #load{position:absolute;top:42%;width:100%;text-align:center}
 @media(max-height:340px){header{display:none}footer{display:none}}
 #support{position:absolute;top:54px;right:8px;font-size:13px;color:#235949}
+#variants{font:inherit;font-size:16px;min-height:36px;color:inherit;background:white;border:1px solid #bdd1c9;border-radius:10px;margin:2px 7px;padding:0 7px}
+#variants:not([hidden])~#support{top:94px}
+@media(max-height:340px){#variants:not([hidden])~#support{top:42px}}
 </style>
 <header><span id="target"></span><button id="color">隱藏標色</button></header>
-<canvas aria-label="拖曳旋轉視角，雙指縮放"></canvas><div id="load" role="status">正在載入新教練 · 約 8 MB</div>
-<button hidden id="support" aria-label="切換單腳臀橋支撐腳"></button>
+<select hidden id="variants" aria-label="延伸示範，訓練仍為弓箭步">
+<option value="17">弓箭步</option>
+<option value="20">延伸示範 · 反向弓箭步</option>
+<option value="21">延伸示範 · 單腳硬舉</option>
+</select>
+<canvas aria-label="拖曳旋轉視角，雙指縮放"></canvas><div id="load" role="status">正在載入魁男塾 · 約 8 MB</div>
+<button hidden id="support" aria-label="切換左右支撐腳"></button>
 <nav><button>正面</button><button>斜側</button><button>側面</button><button>背面</button></nav>
 <footer><button id="crop">局部放大</button><button id="peak">看定點</button><button id="reset">重設視角</button></footer>
 <script type="module" src="./view.js"></script></html>
