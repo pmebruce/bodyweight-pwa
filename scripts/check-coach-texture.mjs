@@ -15,7 +15,7 @@ skeleton.computeBoneTexture()
 assert(skeleton.boneMatrices.length>used)
 assert.equal(s.frame(12,0),false)
 assert.equal(s.frame(12,.25),true)
-for(let id=0;id<17;id++){
+for(let id=0;id<22;id++){
  let changes=0
  for(let i=0;i<=120;i++){
   const t=i/30

@@ -33,7 +33,7 @@ observer([{isIntersecting:true}]);tick(5000);assert.equal(draws,2)
 document.hidden=true;events.visibilitychange();assert.equal(frames.size,0)
 document.hidden=false;events.visibilitychange();tick(9000)
 buttons['#peak'].onclick();tick(9100)
-assert.equal(frames.size,0);assert.equal(messages.at(-1).position,['march','sideleg','sidecrunch','hula','stepjack'].includes(process.argv[2])?.25:.5)
+assert.equal(frames.size,0);assert.equal(messages.at(-1).position,['march','sideleg','sidecrunch','hula','stepjack','lunge','sidelunge','revlunge'].includes(process.argv[2])?.25:.5)
 buttons['#color'].onclick();tick(9200);assert.equal(draws,5)
 buttons['#crop'].onclick();tick(9300);buttons['#reset'].onclick();tick(9400)
 assert.equal(buttons['#crop'].textContent,'局部放大')
@@ -45,4 +45,13 @@ if(process.argv[2]==='singlebridge'){
  assert.equal(support.textContent,'右腳撐地')
  support.onclick();tick(9600)
  assert.equal(support.textContent,'左腳撐地')
+}
+
+if(process.argv[2]==='lunge'){
+ const list=buttons['#variants']
+ for(const [i,id] of [20,21,17].entries()){
+  list.value=String(id);list.onchange();tick(9700+i*100)
+  assert.equal(buttons['#support'].hidden,id!==21)
+  assert.equal(messages.at(-1).position,0)
+ }
 }

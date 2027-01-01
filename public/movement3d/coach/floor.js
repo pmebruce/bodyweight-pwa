@@ -105,6 +105,10 @@ export function floorRig(body){
   for(const sign of [-1,1]){
    const s=sign===-1?'R':'L'
    legs(s,v(sign*.347,.105,-.084),v(sign*(.65+.95*rep),0,1),rx(-.8*rep),q().setFromAxisAngle(v(0,1,0),sign*.49))
+   clasp(s,sign)
+  }
+ }
+ function clasp(s,sign){
    const chest=turn(B.Chest)
    const target=point(B.Chest).add(v(sign*.046,.045,.255).applyQuaternion(chest))
    arms(s,target,v(sign*.39,-1,.06).applyQuaternion(chest),chest.clone().multiply(rx(-.7)))
@@ -112,7 +116,6 @@ export function floorRig(body){
    const direction=v(sign*.028,-.14,.017).applyQuaternion(turn(hand)).normalize()
    const up=v(-sign*.065,1,.36).normalize().applyQuaternion(chest)
    orient(hand,q().setFromUnitVectors(direction,up).multiply(turn(hand)))
-  }
  }
  // Both halves of the cycle use the same kinematics with mirrored supports.
  function standing(id,f){
@@ -189,9 +192,103 @@ export function floorRig(body){
    }
   }
  }
+ // Wide stance with the far leg just short of full extension.
+ function lateral(f){
+  const root=B.Pelvis,shift=Math.sin(2*Math.PI*f)
+  const load=shift*shift
+  const dx=.292*shift,dz=-.035-.20*load
+  root.rotation.set(.08+.47*load,0,-.085*shift)
+  root.position.set(dx,.86,dz)
+  root.updateMatrixWorld(true)
+  const hip=point(B[shift>0?'RThigh':'LThigh'])
+  const horizontal=(hip.x+(shift>0?.495:-.495))**2+(hip.z+.035)**2
+  const limit=.105+Math.sqrt(.845**2-horizontal)-hip.y+.86
+  root.position.y=Math.min(.835-.255*load,limit)
+  B.Neck.rotation.x=-.32*load
+  root.updateMatrixWorld(true)
+  for(const sign of [-1,1]){
+   const s=sign<0?'R':'L'
+   const toe=q().setFromAxisAngle(v(0,1,0),sign*.21)
+   legs(s,v(sign*.495,.105,-.035),v(sign*.28,0,1),rx(-.32-.92*Math.max(0,sign*shift)),toe)
+   clasp(s,sign)
+  }
+ }
+ function split(id,f,side){
+  const fixed=id===19,reverse=id===20
+  const root=B.Pelvis
+  const lead=fixed?(side==='L'?1:-1):(f<.5?-1:1)
+  const u=fixed?f:f*2%1
+  const t=Math.min(u,1-u)*2
+  const step=fixed?1:ramp(t,.06,.55)
+  const bend=fixed?ramp(t,.05,.92):ramp(t,.43,.94)
+  const swing=4*step*(1-step)
+  const roll=fixed?0:reverse?step:ramp(t,.21,.62)
+  const drive=fixed?0:ramp(t,.08,.58)
+  const shift=fixed?.046:reverse?.093*ramp(t,0,.23)-.05*bend:-.071*ramp(t,0,.14)+.115*drive
+  const z=fixed?.223-.151*bend:reverse?.445-.285*drive-.03*bend:-.54+.61*drive+.06*bend
+  const y=fixed?.924-.375*bend:.926-.163*drive-.16*bend
+  root.position.set(lead*shift,y,z)
+  root.rotation.set(.04+(fixed?.32:.11)*bend+.045*swing,lead*.045*swing,0)
+  B.Neck.rotation.x=-.09*bend
+  root.updateMatrixWorld(true)
+  for(const sign of [-1,1]){
+   const s=sign<0?'R':'L',front=sign===lead
+   const foot=v(sign*.122,.105,fixed?.365:.445)
+   let ankle=rx(0)
+   if(front){
+    if(!reverse&&!fixed){foot.z=-.54+.985*step;foot.y+=.104*swing}
+   }else if(fixed){
+    foot.set(sign*.122,.492,-.353)
+    ankle=rx(2)
+   }else{
+    const a=1.25*roll
+    ankle=rx(a)
+    foot.z=(reverse?.445-.985*step:-.54)+.186*(1-Math.cos(a))+.103*Math.sin(a)
+    // Height of the ankle above the lowest point of the rolling sole.
+    const c=Math.cos(a),d=Math.sin(a)
+    foot.y=.0016+Math.max(.1034*c+.1857*d,.0955*c+.2061*d,
+      .0929*c+.2106*d,.0902*c+.213*d,.0876*c+.2143*d)
+    if(reverse)foot.y+=.095*swing
+   }
+   legs(s,foot,v(sign*.04,0,1),rx(front?-.16-1.14*bend-.47*swing:.2),ankle)
+   hipHand(s,sign)
+  }
+ }
+ function hipHand(s,sign){
+  const chest=turn(B.Chest)
+  const target=point(B.Pelvis).add(v(sign*.184,.115,.003).applyQuaternion(turn(B.Pelvis)))
+  arms(s,target,v(sign,.21,-.57).applyQuaternion(chest),chest)
+  const hand=B[s+'Hand']
+  aim(hand,v(sign*.028,-.14,.017),v(-sign*.25,-.85,.52).applyQuaternion(chest),turn(hand))
+ }
+ function hinge(rep,side){
+  const root=B.Pelvis,lean=.05+1.32*rep,sign=side==='L'?1:-1
+  root.position.set(sign*.105,.928-.124*rep,-.058-.162*rep)
+  root.rotation.set(lean,0,0)
+  B.Neck.rotation.x=-.12*rep
+  root.updateMatrixWorld(true)
+  for(const dir of [-1,1]){
+   const s=dir<0?'R':'L'
+   if(dir===sign){
+    legs(s,v(dir*.122,.105,-.035),v(dir*.12,0,1),rx(-.32*rep),rx(0))
+   }else{
+    const a=.39+1.0*rep
+    const target=point(B[s+'Thigh']).add(v(-dir*.025,-.838*Math.cos(a),-.838*Math.sin(a)))
+    legs(s,target,v(0,-Math.sin(a),Math.cos(a)),rx(a),rx(.22+1.2*rep))
+   }
+   const arm=B[s+'Arm'],elbow=B[s+'Elbow']
+   aim(arm,elbow.position,v(dir*.22,-1,.045),rx(0))
+   aim(elbow,B[s+'Roll'].position.clone().add(B[s+'Hand'].position),v(-dir*.09,-1,.23),rx(-.2))
+   orient(B[s+'Hinge'],turn(arm).slerp(turn(elbow),.5))
+   aim(B[s+'Hand'],v(dir*.028,-.14,.017),v(-dir*.08,-1,.11),turn(elbow))
+  }
+ }
  let support='L'
  return {reset,setSupport(side){support=side==='Right'?'R':'L'},pose(id,t){
   const f=(t%4)/4,rep=ramp(f,.04,.46)*(1-ramp(f,.54,.98))
+  if(id===21)return hinge(rep,support)
+  if(id===18)return lateral(f)
+  if(id>=17)return split(id,f,support)
   if(id>=12)return standing(id,f)
   if(id===7||id===8)return bridge(id===8,support,f)
   if(id===9||id===10)return prone(id===9,rep,f)
