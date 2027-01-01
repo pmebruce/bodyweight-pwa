@@ -19,7 +19,7 @@ export default function ExerciseDetail({ id }: { id: string }) {
   return (
     <div className="page with-cta">
       <PageHeader title={ex.name} subtitle={ex.en} back="/library" />
-      <AnatomyView key={id} id={id} coach={['squat','pushup','pullup','kneepush','situp','crunch','wallsit','bridge','singlebridge','plank','widepush','sumosquat','march','sideleg','sidecrunch','hula','stepjack','lunge','sidelunge','bulgarian','highknees','buttkick','jack','armcircle','sidebend','punch','uppercut','steptouch','skihop','jumpsquat'].includes(id)
+      <AnatomyView key={id} id={id} coach={['squat','pushup','pullup','kneepush','situp','crunch','wallsit','bridge','singlebridge','plank','widepush','sumosquat','march','sideleg','sidecrunch','hula','stepjack','lunge','sidelunge','bulgarian','highknees','buttkick','jack','armcircle','sidebend','punch','uppercut','steptouch','skihop','jumpsquat','inclinepush','declinepush','pikepush','singlecalf','chinup','scappull','invertedrow','burpee','climber','superman','sideplank','dips','diamond','birddog','bicycle','kickclap','dbgoblet','dbrdl','dbrow','dbfloorpress','dbpress','dblateral','dbcurl','dbhammer','dbtricep','dbrevlunge','dbrenegade','dbfarmer','dbcalf','dbbridge'].includes(id)
         ? <div className="demo-stage"><ExerciseDemo demo={ex.demo} coach /></div> : null}>
       <motion.div className="demo-stage" initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 26 }}>
         <ExerciseDemo key={ex.demo} demo={ex.demo} kg={ex.cat === 'db' ? suggestKg(data.weights, ex.id).kg : undefined} />

@@ -328,7 +328,10 @@ export function floorRig(body){
   const angle=8*Math.PI*(1-Math.abs(2*f-1))
   const root=B.Pelvis
   if(jack){
-   root.position.set(0,.874-.055*open+.101*ramp(u,0,.38)+.078*air,-.038)
+   const push=ramp(u,0,.38)
+   root.position.set(0,.911-.055*open+.064*push+.078*air,-.038-.066*(1-push))
+   root.rotation.x=.115*(1-push)
+   B.Neck.rotation.x=-root.rotation.x*.65
   }else if(circle){
    root.position.set(0,.914,-.035)
    B.Chest.rotation.x=.025*Math.cos(angle)
@@ -443,9 +446,287 @@ export function floorRig(body){
    }
   }
  }
+ // Grip and support targets are in world coordinates.
+ function pair(fn){fn('R',-1);fn('L',1)}
+ function base(x,y,z,angle=0,yaw=0){
+  B.Pelvis.position.set(x,y,z)
+  B.Pelvis.rotation.set(angle,yaw,0,'YXZ')
+  B.Pelvis.updateMatrixWorld(true)
+ }
+ function palm(s,d,p,pole=v(d*.48,0,-1),diamond=false){
+  const wrist=new T.Quaternion(-.445,-d*.55,d*.445,.55).normalize()
+  if(diamond)wrist.premultiply(q().setFromAxisAngle(v(0,1,0),-d*.39))
+  arms(s,p,pole,rx(.15),wrist)
+  floorThumb(s,d)
+ }
+ function grip(s,d,target,pole,basis,axis){
+  arms(s,target,pole,basis)
+  const dir=target.clone().sub(point(B[s+'Elbow'])).normalize()
+  const across=axis.clone().addScaledVector(dir,-axis.dot(dir)).normalize()
+  const hand=B[s+'Hand']
+  const local=v(d*.028,-.09,.017).normalize()
+  const rot=q().setFromUnitVectors(local,dir)
+  const thumb=v(0,0,1).applyQuaternion(rot)
+  thumb.addScaledVector(dir,-thumb.dot(dir)).normalize()
+  rot.premultiply(q().setFromAxisAngle(dir,Math.atan2(dir.dot(thumb.clone().cross(across)),thumb.dot(across))))
+  orient(hand,rot)
+  fist(s,d)
+ }
+ function presses(id,f,r){
+  const up=id===32,down=id===33,pike=id===34,climb=id===40,row=id===58
+  const angle=up?1.123+.159*r:down?1.522+.173*r:pike?.57+.27*r:row?1.29:climb?1.368:1.38+.136*r
+  const root=B.Pelvis
+  root.quaternion.copy(rx(angle))
+  const offset=B.RThigh.position.clone().add(B.RKnee.position).add(B.RAnkle.position).applyQuaternion(root.quaternion)
+  root.position.set(0,.2315+(down?.21:0)-offset.y,(pike?-.59:-.795)-offset.z)
+  B.Neck.rotation.x=pike?.52:-.045
+  root.updateMatrixWorld(true)
+  if(climb){
+   root.rotation.x=1.54
+   root.position.set(0,.49,-.026)
+   root.updateMatrixWorld(true)
+  }
+  if(pike){
+   root.rotation.x=2.43+.174*r
+   root.position.set(0,.838-.034*r,-.081+.076*r)
+   B.Neck.rotation.x=-.26
+   root.updateMatrixWorld(true)
+  }
+  pair((s,d)=>{
+   if(pike)legs(s,v(d*.145,.2315,-.59),v(d*.1,-.51,1),rx(.76),rx(1.117))
+   const pull=Math.max(0,d*Math.sin(f*Math.PI*2))**2
+   orient(B[s+'Ankle'],rx(1.117))
+   if(climb){
+    const thigh=rx(1.209-2.12*pull),shin=rx(1.220+.635*Math.sin(Math.PI*pull)+.471*pull)
+    orient(B[s+'Thigh'],thigh)
+    orient(B[s+'Knee'],shin)
+    orient(B[s+'Patella'],thigh.clone().slerp(shin,.5))
+    orient(B[s+'HipFold'],turn(root).slerp(thigh,.28))
+    orient(B[s+'Ankle'],rx(1.117+.44*pull))
+   }else if(row){
+    const foot=v(d*.251,.2315,-.772)
+    legs(s,foot,v(d*.24,-.84,.67),rx(angle),rx(1.117))
+   }
+   if(row){
+    grip(s,d,v(d*.254,.157+.325*pull,.478-.291*pull),v(d*.37,0,-1),rx(0),v(0,0,1))
+   }else{
+    const width=id===44?.086:climb?.212:.266
+    const z=pike?.343:up?.322:down?.506:.465
+    palm(s,d,v(d*width,.0292+(up?.316:0),z),v(d*(id===44?.25:.65),0,-1),id===44)
+   }
+  })
+ }
+ function hanging(id,r){
+  const chin=id===36,row=id===38
+  if(row){
+   const a=1.329-.293*r
+   base(0,.15+.839*Math.cos(a),.963-.84*Math.sin(a),-a)
+  }else{
+   base(0,(chin?1.093:1.046)+(chin?.51:.041)*r,.002-(chin?.171:.008)*r,-.065-(chin?.066:0)*r)
+   B.Neck.rotation.x=.06
+   if(!chin)pair((s,d)=>{B[s+"Collar"].rotation.z=d*(.29-.276*r)})
+  }
+  pair((s,d)=>{
+   if(row)orient(B[s+'Ankle'],rx(-.69))
+   else {
+    const hip=point(B[s+'Thigh'])
+    legs(s,hip.add(v(d*.03,-.752,-.16-(chin?.063:0)*r)),v(d*.04,0,1),rx(-.29),rx(.42))
+   }
+   const z=row?-.305:0
+   const target=v(d*(chin?.189:.265),row?.874:2.052,z)
+   grip(s,d,target,v(d*(chin?.16:1),-.36,chin?.85:-.56),rx(-2.14),v(chin?-d:d,0,0))
+   aim(B[s+'Hand'],v(d*.028,-.09,.017),v(0,1,0),turn(B[s+'Hand']))
+  })
+ }
+ function core(id,f,r){
+  const wave=Math.sin(Math.PI*2*f)
+  if(id===41){
+   B.Spine.rotation.x=-.24*r
+   B.Neck.rotation.x=-.12*r
+   base(0,.151,0,1.57-.12*r)
+   pair((s,d)=>{
+    const a=1.584+.234*r
+    for(const part of ['Thigh','Knee','Patella'])orient(B[s+part],rx(a))
+    orient(B[s+'Ankle'],rx(1.995+.344*r))
+    const shoulder=point(B[s+'Arm'])
+    arms(s,shoulder.add(v(d*.112,-.051+.206*r,.48)),v(d,0,0),rx(-1.55))
+   })
+  }else if(id===42){
+   const side=support==='L'?1:-1
+   const root=B.Pelvis
+   root.rotation.set(-.175+.002*wave,-side*Math.PI/2,-side*Math.PI/2,'XYZ')
+   root.position.set(0,.379,-.05)
+   root.updateMatrixWorld(true)
+   pair((s,d)=>{
+    const u=B[s+'Arm'],e=B[s+'Elbow'],below=d===side
+    const direction=v(0,below?-1:1,0)
+    aim(u,e.position,direction,turn(root))
+    aim(e,B[s+'Roll'].position.clone().add(B[s+'Hand'].position),below?v(-side,-.024,0):direction,turn(root))
+    orient(B[s+'Hinge'],turn(u).slerp(turn(e),.5))
+    if(!below)B[s+'Thigh'].rotation.z=side*.169
+    orient(B[s+'Ankle'],turn(root).multiply(rx(.31)))
+   })
+  }else if(id===43){
+   base(0,.439-.181*r,-.143,.04)
+   pair((s,d)=>{
+    legs(s,v(d*.148,.115,.595),v(d*.12,1,.2),rx(-1.3),rx(-.65))
+    palm(s,d,v(d*.246,.473,-.352),v(d*.39,.1,-1))
+   })
+  }else if(id===45){
+   const reach=ramp(Math.abs(wave),.04,.79)
+   base(.025*wave,.475,-.024,1.515)
+   pair((s,d)=>{
+    const leg=d*wave>0?reach:0,arm=d*wave<0?reach:0
+    const a=-.03+1.565*leg
+    orient(B[s+'Thigh'],rx(a))
+    orient(B[s+'Knee'],rx(1.58))
+    orient(B[s+'Patella'],rx((a+1.58)/2))
+    orient(B[s+'HipFold'],turn(B.Pelvis).slerp(rx(a),.28))
+    orient(B[s+'Ankle'],rx(2.28+.31*Math.sin(Math.PI*leg)-.26*leg))
+    const h=point(B[s+'Arm']),b=1.57*arm
+    const target=h.add(v(d*.028,-.488*Math.cos(b),.493*Math.sin(b)))
+    target.y=.0292+arm*(target.y-.0292)
+    palm(s,d,target,v(d*.57,0,-1))
+   })
+  }else{
+   B.Lumbar.rotation.x=.19
+   B.Spine.rotation.x=.27
+   B.Chest.rotation.set(.21,-.48*wave,0)
+   B.Neck.rotation.x=.18
+   base(0,.132,-.03,-1.57)
+   pair((s,d)=>{
+    const bend=.5+.5*d*wave
+    legs(s,v(d*.134,.321+.105*bend,.77-.648*bend),v(d*.11,1,.02),rx(-1.86-1.1*bend),rx(-1.04))
+    const h=point(B.Head).add(v(d*.133,-.052,-.035).applyQuaternion(turn(B.Head)))
+    arms(s,h,v(d,1,-.21).applyQuaternion(turn(B.Chest)),turn(B.Chest))
+   })
+  }
+ }
+ function burpee(f){
+  const u=2*Math.min(f,1-f)
+  const squat=ramp(u,.16,.64),plantHands=ramp(u,.35,.64),back=ramp(u,.642,.925)
+  const jump=Math.max(0,1-(u/.152)**2)
+  const lift=1-ramp(u,.06,.48)
+  const float=4*back*(1-back)
+  const a=.07+1.19*squat+.112*back+.27*float
+  base(0,.93+.157*jump-.63*squat+.111*back+.143*float,.205-.19*squat-.028*back,a)
+  pair((s,d)=>{
+   const roll=1.117*ramp(back,.19,1)
+   legs(s,v(d*(.13+.076*squat-.065*back),soleHeight(roll)+.157*jump+.029*float,.225-1.02*back),
+    v(d*(.48-.31*back),-.83*back,1-.74*back),rx(-1.72*squat+3.04*back),rx(roll))
+   const angle=2.97*lift
+   const target=point(B[s+'Arm']).add(v(d*(.123+.24*Math.sin(angle)),-.474*Math.cos(angle),.074+.15*Math.sin(angle)))
+   target.lerp(v(d*.296,.0292,.459),plantHands)
+   target.y+=.04*4*plantHands*(1-plantHands)
+   palm(s,d,target)
+   if(plantHands<1)B[s+'Hand'].quaternion.slerp(q(),1-ramp(plantHands,.08,.83))
+  })
+ }
+ function walk(f){
+  // Plan alternate foot placements around a closed path, pivoting in small steps.
+  const path=t=>v(.373*Math.sin(2*Math.PI*t),0,.556*Math.cos(2*Math.PI*t))
+  const heading=t=>Math.atan2(.373*Math.cos(2*Math.PI*t),-.556*Math.sin(2*Math.PI*t))
+  const foot=(t,d)=>path(t).add(v(d*.117,0,0).applyAxisAngle(v(0,1,0),heading(t)))
+  const t=f*16,j=Math.floor(t),u=t-j,d=j%2?1:-1
+  const fixed=foot(j/16,-d),from=foot((j-1)/16,d),to=foot((j+1)/16,d)
+  const middle=path(f).lerp(fixed,.34*Math.sin(u*Math.PI)**2)
+  const yaw=heading(f)
+  base(middle.x,.864+.048*Math.sin(Math.PI*u)**2,middle.z,.043,yaw)
+  pair((s,sign)=>{
+   const swing=sign===d,w=ramp(u,0,1)
+   const p=swing?from.clone().lerp(to,w):fixed.clone()
+   p.y=.105+(swing?.089*Math.sin(u*Math.PI)**2:0)
+   const rot=q().setFromAxisAngle(v(0,1,0),heading((j+(swing?2*w-1:0))/16))
+   legs(s,p,v(sign*.16,0,1).applyQuaternion(rot),rot,rot)
+  })
+ }
+ function weights(id,f,r){
+  const wave=Math.sin(2*Math.PI*f)
+  const root=B.Pelvis
+  if(id===61||id===51)bridge(false,support,id===61?f:0)
+  else if(id===57)split(20,f,support)
+  else if(id===59)walk(f)
+  else{
+   const calf=id===35||id===60,hinge=id===49?r:id===50?.69:0
+   const squat=id===48?r:0,kick=id===47
+   const rise=calf?.49*r:0
+   const shift=id===35?(support==='L'?1:-1)*.114:kick?-.118*wave:0
+   const lean=.032+.52*squat+1.16*hinge
+   B.Neck.rotation.x=-lean*.57
+   base(shift,.923-.373*squat-.103*hinge+soleHeight(rise)-.105,-.039-.213*squat-.256*hinge+.049*r*(calf?1:0),lean)
+   pair((s,d)=>{
+    if(id===35&&s!==support){
+     legs(s,v(-shift*.38,.323+.093*r,-.364),v(d*.12,0,1),rx(-.25),rx(.64))
+    }else if(kick&&d*wave>0){
+     const a=1.43*wave**2
+     const target=point(B[s+'Thigh']).add(v(d*.05,-.827*Math.cos(a),.827*Math.sin(a)))
+     target.lerp(v(d*.146,.105,-.035),1-ramp(Math.abs(wave),0,.4))
+     legs(s,target,v(d*.17,Math.sin(a),Math.cos(a)),rx(-a),rx(-a*.86))
+    }else plant(s,d,d*(id===48?.229:id===35?.114:.146),-.035,rise,0,id===48?.56:.12)
+   })
+  }
+  pair((s,d)=>{
+   if(id===35)return hipHand(s,d)
+   const shoulder=point(B[s+'Arm'])
+   const upright=turn(root),forward=v(0,0,1)
+   const local=offset=>offset.applyQuaternion(upright).add(shoulder)
+   let h=shoulder.clone().add(v(d*.145,-.475,.013)),pole=v(d*.42,0,-1),basis=rx(0),axis=forward.clone()
+   if(id===47){
+    const a=1.55*(1-wave**2)
+    h=shoulder.clone().add(v(-d*.132*Math.cos(a)+d*.006,.486*Math.sin(a)-.134*Math.cos(a),.45*Math.cos(a)))
+    arms(s,h,v(d,0,-.29),rx(-1.56-a))
+    aim(B[s+'Hand'],v(d*.028,-.09,.017),v(-d*.29,Math.sin(a),.9*Math.cos(a)),turn(B[s+'Elbow']))
+    return
+   }
+   if(id===48){
+    h=local(v(-d*.091,-.125,.252))
+    pole=v(d*.43,-1,0);basis=rx(-1.47)
+   }else if(id===49){
+    h.add(v(-d*.068,.021,.157));axis=v(d,0,0)
+   }else if(id===50){
+    h=shoulder.clone().add(v(d*.133,-.468+.313*r,.028-.301*r))
+    pole=v(d*.57,.6,-1)
+   }else if(id===51){
+    h=shoulder.clone().add(v(d*(.196-.167*r),.23+.261*r,.068))
+    pole=v(d,-1,.35);basis=rx(-2.32);axis=v(d,0,0)
+   }else if(id===52){
+    h=shoulder.clone().add(v(d*(.182-.147*r),.127+.364*r,.075))
+    pole=v(d,-1,0);basis=rx(-2.4)
+   }else if(id===53){
+    const a=.297+1.252*r
+    h=shoulder.clone().add(v(d*.484*Math.sin(a),-.484*Math.cos(a),.054))
+    pole=v(d,.42,-1)
+   }else if(id===54||id===55){
+    const angle=id===54?.45+2.14*r:.18+2.41*Math.max(0,d*wave)**2
+    h=shoulder.clone().add(v(d*.106,-.196-.277*Math.cos(angle),.012+.277*Math.sin(angle)))
+    pole=v(d*.08,-1,-.12);basis=rx(-angle*.5)
+    axis=id===54?v(-d,0,0):v(0,Math.sin(angle),Math.cos(angle))
+   }else if(id===56){
+    const a=1.72*(1-r)
+    h=shoulder.clone().add(v(-d*.103,.193+.264*Math.cos(a),-.069-.264*Math.sin(a)))
+    pole=v(d*.45,1,.14);basis=rx(-3.16)
+   }else if(id===59){
+    h=local(v(d*.143,-.467,.044*d*Math.sin(16*Math.PI*f)))
+    axis.applyQuaternion(upright);pole.applyQuaternion(upright);basis=upright
+   }else if(id===61){
+    h=point(root).add(v(d*.151,.183,-.132))
+    pole=v(d,-1,0);basis=rx(-1.55);axis=v(d,0,0)
+   }
+   grip(s,d,h,pole,basis,axis)
+   if(id===61)aim(B[s+'Hand'],v(d*.028,-.09,.017),v(-d*.22,-.49,1),turn(B[s+'Hand']))
+  })
+ }
+ function extra(id,f,r){
+  if(id===39)return burpee(f)
+  if(id===35||id>=47&&id!==58)return weights(id,f,r)
+  if(id>=36&&id<=38)return hanging(id,r)
+  if(id<=34||id===40||id===44||id===58)return presses(id,f,r)
+  return core(id,f,r)
+ }
  let support='L'
  return {reset,setSupport(side){support=side==='Right'?'R':'L'},pose(id,t){
   const f=(t%4)/4,rep=ramp(f,.04,.46)*(1-ramp(f,.54,.98))
+  if(id>=32)return extra(id,f,rep)
   if(id>=29)return footwork(id,f)
   if(id>=27)return boxing(id,f)
   if(id>=24)return cardio(id,f)
