@@ -55,7 +55,23 @@ export function stage(model){
    let main=0,assist=0
    const spot=(cx,cy,rx,ry)=>Math.min(1,Math.max(0,(1-((x-cx)/rx)**2-((y-cy)/ry)**2)*5))
    const gate=(d)=>Math.max(0,Math.min(1,d*40+.5))
-   if(key===23){
+   if(key===27||key===28){
+    const shoulder=(arm||trunk)?spot(.195,1.432,.078,.094):0
+    const waist=trunk?spot(.122,1.126,.052,.131)*gate(z+.05):0
+    if(key===27){
+     main=Math.max(shoulder,arm?spot(.235,1.35,.079,.116)*gate(-z-.044):0)
+     assist=waist
+    }else{
+     main=arm?spot(.238,1.316,.068,.099)*gate(z-.004):0
+     assist=Math.max(shoulder,waist)
+    }
+   }else if(key===29){
+    main=leg?Math.max(spot(.126,.747,.084,.168)*gate(z+.012),spot(.064,.796,.052,.118)):0
+    assist=(leg||trunk)?spot(.169,.946,.065,.112)*gate(-z+.04):0
+   }else if(key===30){
+    main=leg?spot(.13,.36,.086,.13)*gate(-z-.044):0
+    assist=leg?spot(.133,.721,.075,.143)*gate(z+.018):0
+   }else if(key===23){
     main=leg?spot(.121,.72,.092,.17)*gate(-z-.04):0
     assist=leg?spot(.13,.36,.086,.13)*gate(-z-.044):0
    }else if(key===24||key===25){
@@ -70,7 +86,7 @@ export function stage(model){
    }else if(key===21){
     main=Math.max(leg?spot(.123,.715,.092,.165)*gate(-z-.04):0,(leg||trunk)?spot(.082,.912,.116,.121)*gate(-z-.058):0)
     assist=trunk?spot(.07,1.116,.13,.15)*gate(-z):0
-   }else if(key===0||key===6||key===11||(key>=17&&key<=20)){
+   }else if(key===0||key===6||key===11||key===31||(key>=17&&key<=20)){
     main=Math.max(leg?spot(.123,.747,.095,.185)*gate(z+.012):0,(leg||trunk)?spot(.082,.912,.116,.121)*gate(-z-.058):0)
     assist=leg?spot(.124,.72,.091,.149)*gate(-z-.055):0
     if(key===18&&leg)assist=Math.max(assist,spot(.064,.796,.052,.118))
