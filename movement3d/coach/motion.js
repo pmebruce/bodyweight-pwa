@@ -13,12 +13,13 @@ export async function rig(buffer){
  const previous=new Float32Array(body.skeleton.bones.length*16)
  // The authored ankle weights extend far up the calf. For bridges and standing drills
  // concentrate the bend around the joint, keeping the sole rigid.
- let savedWeights
+ let savedWeights,ankleMap
  function ankleWeights(active){
-  if(active===!!savedWeights)return
+  if(ankleMap&&active===!!savedWeights)return
   const weights=skinWeight.array
-  if(active){
-   const offsets=[],values=[]
+  if(!ankleMap){
+   // Build the ankle map once, before any pose changes vertex heights.
+   const offsets=[],values=[],target=[]
    for(let i=0;i<position.count;i++){
     const y=position.getY(i)
     if(y<=.062||y>=.27)continue
@@ -30,10 +31,16 @@ export async function rig(buffer){
     const w=Math.round(255*u)
     if(weights[k]===w)continue
     offsets.push(k);values.push(weights[k],weights[k+1])
-    weights[k]=w;weights[k+1]=255-w
+    target.push(w)
    }
-   savedWeights={offsets:Uint32Array.from(offsets),values:Uint8Array.from(values)}
+   ankleMap={offsets:Uint32Array.from(offsets),values:Uint8Array.from(values),target:Uint8Array.from(target)}
+  }
+  if(active){
+   savedWeights=ankleMap
+   const {offsets,target}=ankleMap
+   offsets.forEach((k,i)=>{weights[k]=target[i];weights[k+1]=255-target[i]})
   }else{
+   if(!savedWeights)return
    const {offsets,values}=savedWeights
    offsets.forEach((k,i)=>{weights[k]=values[2*i];weights[k+1]=values[2*i+1]})
    savedWeights=null
@@ -106,6 +113,140 @@ export async function rig(buffer){
   if(moved)upload(position,3)
   if(reweighted)upload(skinWeight,4)
  }
+ // Wide press only. Tighten the Roll/Hand blend around the wrist and
+ // distribute contact across the heel without stretching the finger bones.
+ let palm
+ function palmWeights(active){
+  if(active===!!palm)return
+  const weights=skinWeight.array
+  if(active){
+   const offsets=[],original=[],xs=[]
+   const {smoothstep}=T.MathUtils
+   const ns=[],n=new T.Vector3()
+   function pressOffset(part,x,y){
+    const outer=1-smoothstep(Math.abs(x),.394,.428)
+    const heel=.018*Math.exp(-(((y-.949)/.023)**2))*outer
+    const arch=.013*(1-smoothstep(y,.906,.968))*(1-outer)
+    const taper=smoothstep(y,.86,.905)*(1-smoothstep(y,.985,1.025))
+    const knuckle=.0054*smoothstep(y,.797,.819)*(1-smoothstep(y,.872,.908))
+    return part==='Thumb' ? .007*smoothstep(y,.873,.923):knuckle*(part==='Roll'?1-outer:1)+(heel+arch)*taper
+   }
+   for(let i=0;i<position.count;i++){
+    const k=i*4
+    const y=position.getY(i)
+    if(y<=.79||y>=1.025)continue
+    const part=body.skeleton.bones[skinIndex.array[k]].name.slice(1)
+    if(!['Roll','Hand','Fingers','Tips','Thumb'].includes(part))continue
+    const w=part==='Roll'?Math.round(255*smoothstep(y,.936,.982)):weights[k]
+    const x=position.getX(i),shift=pressOffset(part,x,y)
+    // Inverse transpose of the local deformation. Sample the slope at +/- 1 mm.
+    const dx=(pressOffset(part,x+.001,y)-pressOffset(part,x-.001,y))*Math.sign(x)*500
+    const dy=(pressOffset(part,x,y+.001)-pressOffset(part,x,y-.001))*Math.sign(x)*500
+    n.fromBufferAttribute(normal,i)
+    ns.push(n.x,n.y,n.z)
+    n.x/=1-dx
+    n.y+=dy*n.x
+    n.normalize()
+    normal.setXYZ(i,n.x,n.y,n.z)
+    position.setX(i,x-Math.sign(x)*shift)
+    offsets.push(i);original.push(weights[k]);xs.push(x)
+    weights[k]=w;weights[k+1]=255-w
+   }
+   palm={ns:Float32Array.from(ns),offsets:Uint32Array.from(offsets),original:Uint8Array.from(original),xs:Float32Array.from(xs)}
+  }else{
+   const {offsets,original,xs}=palm
+   offsets.forEach((i,j)=>{
+    normal.setXYZ(i,palm.ns[3*j],palm.ns[3*j+1],palm.ns[3*j+2])
+    position.setX(i,xs[j])
+    weights[i*4]=original[j];weights[i*4+1]=255-original[j]
+   })
+   palm=null
+  }
+  normal.needsUpdate=true
+  position.needsUpdate=true
+  skinWeight.needsUpdate=true
+ }
+ // A linear blend of two rotations loses squared radius by
+ // 4*w*(1-w)*sin²(angle/2) perpendicular to the relative rotation axis.
+ // Recover only part of this loss. Keep axial length, anchors and IK intact.
+ // Values are onset (degrees), gain and maximum displacement (metres).
+ const profiles={
+  Head:[15,.20,.002],Neck:[12,.19,.0025],Chest:[10,.22,.003],
+  Spine:[10,.22,.003],Lumbar:[10,.22,.003],Collar:[15,.18,.003],
+  Arm:[90,.14,.005],Hinge:[12,.43,.006],Elbow:[12,.43,.006],
+  Roll:[18,.18,.003],Hand:[28,.18,.004],
+  HipFold:[14,.21,.005],Hem:[14,.21,.005],Thigh:[14,.21,.005],
+  Ankle:[14,.24,.003]
+ }
+ const skeleton=body.skeleton,bones=skeleton.bones
+ const rest=bones.map((_,i)=>new T.Vector3().setFromMatrixPosition(skeleton.boneInverses[i].clone().invert()))
+ const groups=[]
+ function prepareVolume(){
+  const pairs=new Map()
+  for(let i=0;i<position.count;i++){
+   const k=i*4,a=skinIndex.array[k],b=skinIndex.array[k+1]
+   const key=a*bones.length+b
+   if(!pairs.has(key)){
+    const joint=bones[a].parent===bones[b]?a:b
+    const name=bones[joint].name.replace(/^[LR](?=[A-Z])/,'')
+    const profile=profiles[name]
+    if(!profile){pairs.set(key,null);continue}
+    const [start,gain,limit]=profile
+    const group={a,b,joint,name,gain,limit,lo:Math.sin(start*Math.PI/360)**2,ids:[],active:false}
+    pairs.set(key,group)
+    groups.push(group)
+   }
+   const g=pairs.get(key)
+   if(!g)continue
+   // Knee contour and floor contact have independent corrective shapes.
+   if(g.name==='Ankle'){
+    if(position.getY(i)<.088||position.getY(i)>.24)continue
+   }else if(!skinWeight.array[k]||!skinWeight.array[k+1])continue
+   g.ids.push(i)
+  }
+  for(const g of groups){
+   g.ids=Uint32Array.from(g.ids)
+   g.base=new Float32Array(g.ids.length*3)
+   g.ids.forEach((i,j)=>g.base.set(position.array.subarray(i*3,i*3+3),j*3))
+  }
+ }
+ const qa=new T.Quaternion(),qb=new T.Quaternion(),mat=new T.Matrix4()
+ function shapeVolume(press){
+  const p=position.array,w=skinWeight.array,m=skeleton.boneMatrices
+  let dirty=false
+  for(const g of groups){
+   const {a,b,joint,name,gain,limit,lo,ids,base}=g
+   if(!ids.length)continue
+   // Positions for the wide press are owned by the palm corrective.
+   if(press&&name==='Hand'&&!g.active)continue
+   qa.setFromRotationMatrix(mat.fromArray(m,16*a))
+   qb.setFromRotationMatrix(mat.fromArray(m,16*b))
+   qa.invert().multiply(qb).normalize()
+   const loss=Math.max(0,1-qa.w*qa.w)
+   const height=bones[joint].matrixWorld.elements[13]
+   const support=name==='Ankle'?T.MathUtils.smoothstep(height,.075,.101):
+    T.MathUtils.smoothstep(height,.08,.17)
+   const amount=press&&name==='Hand'?0:gain*support*Math.max(0,loss-lo)/(1-lo)
+   if(!amount&&!g.active)continue
+   g.active=amount>0
+   const r=loss>0?1/Math.sqrt(loss):0,u=qa.x*r,v=qa.y*r,t=qa.z*r
+   const center=rest[joint]
+   for(let j=0;j<ids.length;j++){
+    const i=ids[j],k=i*3,h=j*3
+    const x=base[h]-center.x,y=base[h+1]-center.y,z=base[h+2]-center.z
+    const d=x*u+y*v+z*t,dx=x-d*u,dy=y-d*v,dz=z-d*t
+    const f=w[4*i]/255
+    const scale=amount*4*f*(1-f)
+    const stretch=scale/Math.sqrt(1+scale*scale*(dx*dx+dy*dy+dz*dz)/(limit*limit))
+    p[k]=base[h]+dx*stretch
+    p[k+1]=base[h+1]+dy*stretch
+    p[k+2]=base[h+2]+dz*stretch
+   }
+   position.addUpdateRange(3*ids[0],3*(ids[ids.length-1]-ids[0]+1))
+   dirty=true
+  }
+  if(dirty)position.needsUpdate=true
+ }
  let key=-1
  function pose(index,t){
   const changed=key!==index
@@ -120,8 +261,6 @@ export async function rig(buffer){
   if(index<3)mixer.setTime(t)
   else {floor.reset();floor.pose(index,t)}
   scene.updateMatrixWorld(true);body.skeleton.update()
-  shapeKnees()
-  if(skinWeight.version!==ankleVersion&&changed)skinWeight.clearUpdateRanges()
   const current=body.skeleton.boneMatrices
   let moved=changed
   for(let i=0;i<previous.length;i++){
@@ -130,9 +269,18 @@ export async function rig(buffer){
     moved=true
    }
   }
+  if(!moved)return false
+  position.clearUpdateRanges()
+  shapeKnees()
+  if(changed&&index!==10)palmWeights(false)
+  shapeVolume(index===10)
+  if(changed&&index===10)palmWeights(true)
+  if(changed)position.clearUpdateRanges()
+  if(skinWeight.version!==ankleVersion&&changed)skinWeight.clearUpdateRanges()
   return moved
  }
  const {position,normal,skinWeight,skinIndex}=body.geometry.attributes
+ prepareVolume()
  // The software renderer owns its buffers. WebGL only needs the skeleton.
  function skinInto(data){
  const m=body.skeleton.boneMatrices,p=position.array,n=normal.array,w=skinWeight.array,id=skinIndex.array

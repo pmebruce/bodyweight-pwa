@@ -39,12 +39,20 @@ export function floorRig(body){
   orient(B[s+'Patella'],turn(thigh).slerp(turn(knee),.5))
   orient(B[s+'HipFold'],turn(B.Pelvis).slerp(turn(thigh),.28))
  }
- function arms(s,hand,pole,basis,wrist){
+ function arms(s,hand,pole,basis,wrist,press=false){
   const upper=B[s+'Arm'],lower=B[s+'Elbow'],roll=B[s+'Roll']
   const shoulder=point(upper),fore=roll.position.clone().add(B[s+'Hand'].position)
   const e=joint(shoulder,hand,lower.position.length(),fore.length(),pole)
   aim(upper,lower.position,e.clone().sub(shoulder),basis)
   aim(lower,fore,hand.clone().sub(e),basis)
+  if(press){
+   // Share pronation along the forearm while keeping the IK endpoint fixed.
+   const axis=fore.normalize()
+   const width=v(0,0,1).projectOnPlane(axis).normalize()
+   const target=width.clone().applyQuaternion(wrist).applyQuaternion(turn(lower).invert()).projectOnPlane(axis).normalize()
+   const twist=Math.atan2(axis.dot(width.clone().cross(target)),width.dot(target))
+   lower.quaternion.multiply(q().setFromAxisAngle(axis,twist*.67))
+  }
   orient(B[s+'Hinge'],turn(upper).slerp(turn(lower),.5))
   if(wrist)orient(B[s+'Hand'],wrist)
  }
@@ -92,8 +100,14 @@ export function floorRig(body){
     aim(lower,B[s+'Roll'].position.clone().add(B[s+'Hand'].position),v(-sign*.18,-.092,1),rx(-1.5))
     orient(B[s+'Hinge'],turn(upper).slerp(turn(lower),.5))
     orient(B[s+'Hand'],wrist)
-   }else arms(s,v(sign*.391,.0292,.475),v(sign*.85,0,-1),rx(.1),wrist)
-   floorThumb(s,sign,plank)
+    floorThumb(s,sign,true)
+   }else{
+    // Keep the elbow nearer the planted wrist. Counter-rotate the fingers
+    // so the palm heel, thumb and fingertips share the same support plane.
+    arms(s,v(sign*.391,.044,.475),v(sign*1.6,0,-.7),rx(.1),rx(.35).multiply(wrist),true)
+    B[s+'Fingers'].rotation.z=sign*.544
+    B[s+'Thumb'].rotation.set(-.30,0,sign*.509)
+   }
   }
  }
  function sumo(rep){
