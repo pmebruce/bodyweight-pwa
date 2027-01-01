@@ -37,6 +37,13 @@ for(const id of [17,18,19,20,21]){
     if(id===19&&p[i+2]<-.43)gap=Math.min(gap,p[i+1]-.33)
     if(last)jump=Math.max(jump,Math.abs(last[i]-p[i]),Math.abs(last[i+1]-p[i+1]),Math.abs(last[i+2]-p[i+2]))
    }
+   if(id===19){
+    // A planted ankle alone cannot catch the rear knee swinging sideways.
+    const hip=pos(rear+'Thigh'),knee=pos(rear+'Knee'),ankle=pos(rear+'Ankle')
+    assert(knee.x>=Math.min(hip.x,ankle.x)-.005&&knee.x<=Math.max(hip.x,ankle.x)+.005,
+     'rear knee outside stance '+side+' frame '+j)
+    if(j===64)assert(knee.y<.22&&knee.z>ankle.z,'rear knee should descend')
+   }
    if(j===128)assert.deepEqual(p,first)
    if(id===21&&j===64)assert(pos(rear+'Ankle').z<-.90&&pos('Head').z>.42)
    if(id===19?j===64:(j===32||j===96)&&id!==21){

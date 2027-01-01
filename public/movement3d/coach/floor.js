@@ -258,7 +258,7 @@ export function floorRig(body){
    if(front){
     if(!reverse&&!fixed){foot.z=-.54+.985*step;foot.y+=.104*swing}
    }else if(fixed){
-    foot.set(sign*.122,.492,-.353)
+    foot.set(sign*.122,.492,-.408)
     ankle=rx(2)
    }else{
     const a=1.25*roll
@@ -267,7 +267,14 @@ export function floorRig(body){
     foot.y=soleHeight(a)
     if(reverse)foot.y+=.095*swing
    }
-   legs(s,foot,v(sign*.04,0,1),rx(front?-.16-1.14*bend-.47*swing:.2),ankle)
+   // For the elevated rear foot, forward becomes almost parallel to
+   // hip-to-ankle at depth. Use its sagittal perpendicular instead.
+   let pole=v(sign*.04,0,1)
+   if(fixed&&!front){
+    const hip=point(B[s+'Thigh'])
+    pole=v(0,foot.z-hip.z,hip.y-foot.y)
+   }
+   legs(s,foot,pole,rx(front?-.16-1.14*bend-.47*swing:.2),ankle)
    hipHand(s,sign)
   }
  }
