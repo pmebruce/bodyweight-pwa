@@ -373,9 +373,81 @@ export function floorRig(body){
    if(rest)for(const [bone,start] of rest)bone.quaternion.slerp(start,1-ramp(u,0,.19))
   }
  }
+ function fist(s,sign){
+  B[s+'Fingers'].rotation.z=-sign*1.48
+  B[s+'Tips'].rotation.z=-sign*1.42
+  B[s+'Distal'].rotation.z=-sign*.74
+  B[s+'Thumb'].rotation.set(.48,sign*.74,-sign*.48)
+ }
+ function plant(s,sign,x,z,roll,lift,stance){
+  const pivot=.186*(1-Math.cos(roll))+.103*Math.sin(roll)
+  legs(s,v(x,soleHeight(roll)+lift,z+pivot),v(sign*stance,0,1),rx(-.48),rx(roll))
+ }
+ function boxing(id,f){
+  const hook=id===28,beat=f*2%1,side=f<.5?1:-1
+  const dip=hook?ramp(beat,0,.25)*(1-ramp(beat,.25,.53)):0
+  const hit=ramp(beat,hook?.24:.12,.5)*(1-ramp(beat,.51,.91))
+  const twist=side*(.15*dip-.41*hit)
+  const root=B.Pelvis
+  root.position.set(.027*side*(dip-hit),.887-.105*dip+.023*hit,-.03+.061*hit)
+  root.rotation.set(.08+.08*dip,-.15+.44*twist,side*.06*dip)
+  B.Spine.rotation.y=.28*twist
+  B.Chest.rotation.y=.28*twist
+  B.Neck.rotation.set(-.045,.15-twist,0)
+  root.updateMatrixWorld(true)
+  for(const sign of [-1,1]){
+   const s=sign<0?'R':'L',strike=sign===side?hit:0,load=sign===side?dip:0
+   plant(s,sign,sign*.18,sign*.173-.03,sign<0?.08+.32*strike:0,0,.16)
+   const shoulder=point(B[s+'Arm'])
+   const target=point(B.Head).add(v(sign*.119,-.156,.182))
+   target.lerp(shoulder.clone().add(v(sign*.011,-.235,.251)),load)
+   target.lerp(shoulder.add(hook?v(-sign*.058,.087,.33):v(-sign*.093,.066,.481)),strike)
+   arms(s,target,v(sign*.28,-1,-.32),rx(-1.35))
+   const dir=target.clone().sub(point(B[s+'Elbow']))
+   aim(B[s+'Hand'],v(sign*.028,-.09,.017),dir,turn(B[s+'Elbow']))
+   fist(s,sign)
+  }
+ }
+ function footwork(id,f){
+  const step=id===29,ski=id===30,beat=ski||step?f*2%1:f
+  const side=f<.5?1:-1,root=B.Pelvis
+  const flight=Math.max(0,1-((beat-.5)/(ski?.26:.146))**2)
+  const reach=ramp(beat,ski?.02:.065,ski?.24:.354)*(1-ramp(beat,ski?.76:.646,ski?.98:.935))
+  const open=Math.sin(Math.PI*beat)**2
+  const travel=side*(1-2*ramp(beat,.24,.76))
+  const roll=step?0:(ski?.29:.37)*reach
+  const lift=step?0:(ski?.084:.172)*flight
+  const x=step?side*.249*(1-2*ramp(beat,.12,.88)):ski?.21*travel:0
+  const y=step?.893-.034*open:ski?.807+.171*reach+lift:.535+.455*reach+lift
+  root.position.set(x,y,step?-.06:ski?-.133+.111*reach:-.293+.261*reach)
+  root.rotation.set(step?.085:ski?.34-.23*reach:.69-.65*reach,0,ski?travel*.094:0)
+  B.Neck.rotation.x=-root.rotation.x*.7
+  root.updateMatrixWorld(true)
+  for(const sign of [-1,1]){
+   const s=sign<0?'R':'L'
+   const move=sign===side?ramp(beat,.51,.95):ramp(beat,.05,.49)
+   const dx=step?sign*.105+side*.249*(1-2*move):ski?x+sign*.093:sign*.207
+   plant(s,sign,dx,-.035,roll,step?.212*move*(1-move):lift,step?.18:ski?.06:.21)
+   const arm=B[s+'Arm'],elbow=B[s+'Elbow'],hand=B[s+'Hand']
+   if(step){
+    const target=v(x+sign*(.052+.57*open),1.36-.073*open,.365-.306*open)
+    arms(s,target,v(sign*.42,-1,-.3),rx(-1.3))
+    aim(hand,v(sign*.028,-.09,.017),v(sign*(open-.19),.42-.35*open,.62-.48*open),turn(elbow))
+   }else{
+    const a=ski?.54-1.24*reach:1.42-1.96*reach
+    const b=ski?1.9-.99*reach:1.75-2.08*reach
+    aim(arm,elbow.position,v(sign*.29,-Math.cos(a),Math.sin(a)),rx(-a))
+    aim(elbow,B[s+'Roll'].position.clone().add(hand.position),v(-sign*.056,-Math.cos(b),Math.sin(b)),rx(-b))
+    orient(B[s+'Hinge'],turn(arm).slerp(turn(elbow),.5))
+    if(ski)fist(s,sign)
+   }
+  }
+ }
  let support='L'
  return {reset,setSupport(side){support=side==='Right'?'R':'L'},pose(id,t){
   const f=(t%4)/4,rep=ramp(f,.04,.46)*(1-ramp(f,.54,.98))
+  if(id>=29)return footwork(id,f)
+  if(id>=27)return boxing(id,f)
   if(id>=24)return cardio(id,f)
   if(id>=22)return running(id,f)
   if(id===21)return hinge(rep,support)
