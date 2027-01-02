@@ -540,6 +540,18 @@ export function floorRig(body){
    }
   })
  }
+ // Decompose the local hand rotation around the forearm axis. Move
+ // pronation up the chain without changing wrist position or world grip.
+ function shareGripTwist(s){
+  const lower=B[s+'Elbow'],roll=B[s+'Roll'],hand=B[s+'Hand']
+  const grip=turn(hand),axis=hand.position.clone().normalize()
+  const r=hand.quaternion
+  const angle=2*Math.atan2(axis.dot(r)*(r.w<0?-1:1),Math.abs(r.w))
+  const fore=roll.position.clone().add(hand.position).normalize()
+  lower.quaternion.multiply(q().setFromAxisAngle(fore,angle*.5))
+  roll.quaternion.multiply(q().setFromAxisAngle(axis,angle*.3))
+  orient(hand,grip)
+ }
  function hanging(id,r){
   const chin=id===36,row=id===38
   if(row){
@@ -560,6 +572,7 @@ export function floorRig(body){
    const target=v(d*(chin?.189:.265),row?.874:2.052,z)
    grip(s,d,target,v(d*(chin?.16:1),-.36,chin?.85:-.56),rx(-2.14),v(chin?-d:d,0,0))
    aim(B[s+'Hand'],v(d*.028,-.09,.017),v(0,1,0),turn(B[s+'Hand']))
+   shareGripTwist(s)
   })
  }
  function core(id,f,r){
