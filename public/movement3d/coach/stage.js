@@ -1,6 +1,7 @@
+import {handScale} from './floor.js'
 import * as T from '../assets/three.module.js'
 export function stage(model){
- const g=new T.CylinderGeometry(.011,.011,1.27,32).rotateZ(Math.PI/2).translate(0,2.158,.180)
+ const g=new T.CylinderGeometry(.011,.011,1.27,32).rotateZ(Math.PI/2).translate(0,2.092+.066*handScale,.158+.022*handScale)
  const bar=new T.Mesh(g,new T.MeshStandardMaterial({color:0x39575b,metalness:.22,roughness:.46}))
  model.scene.add(bar)
  const panel=new T.BoxGeometry(.92,1.51,.038).translate(0,.755,-.38)
@@ -238,7 +239,7 @@ export function stage(model){
    for(const x of [-.312,.312])for(const z of [-.76,-.373])box(x,.194,z,.048,.388,.048)
   }
   if(key>=36&&key<=38){
-   const row=key===38,h=row?.944:2.12,z=row?-.305:0
+   const row=key===38,h=(row?.874:2.052)+.069*handScale,z=row?-.305:0
    const rod=new T.Group()
    equipment.add(rod)
    rod.position.set(0,h,z)
@@ -281,7 +282,7 @@ export function stage(model){
     const dir=new T.Vector3(0,0,1).applyQuaternion(bones[s+'Hand'].getWorldQuaternion(new T.Quaternion()))
     db.position.copy(world(s+'Hand')).lerp(world(s+'Fingers'),.84)
     if(key===58){
-     db.position.y=Math.max(.067,world(s+'Hand').y-.09)
+     db.position.y=Math.max(.067,world(s+'Hand').y-.09*handScale)
      db.position.z=world(s+'Hand').z
      dir.set(0,0,1)
     }

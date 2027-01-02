@@ -22,10 +22,22 @@ function joint(a,c,u,w,pole){
 }
 const ease=t=>t*t*(3-2*t)
 const ramp=(t,a,b)=>ease(T.MathUtils.clamp((t-a)/(b-a),0,1))
+export const handScale=.81
 export function floorRig(body){
  const B=Object.fromEntries(body.skeleton.bones.map(b=>[b.name,b]))
  const bind=body.skeleton.bones.map(b=>[b,b.position.clone(),b.quaternion.clone()])
+ // Scale the complete hand hierarchy once, including authored clips.
+ B.LHand.scale.multiplyScalar(handScale)
+ B.RHand.scale.multiplyScalar(handScale)
+ const palmHeight=.0292*handScale
  function reset(){for(const [b,p,r] of bind){b.position.copy(p);b.quaternion.copy(r)}}
+ const wrists=[B.LHand,B.RHand].map(b=>[b,b.position.clone()])
+ function authoredPress(active){
+  for(const [bone,rest] of wrists){
+   bone.position.copy(rest)
+   if(active)bone.position.add(v(0,-.028*(1-handScale),0).applyQuaternion(turn(bone.parent).invert()))
+  }
+ }
  // Spread both thumbs toward the index side. Account for the higher plank wrist.
  function floorThumb(s,sign,plank=false){
   B[s+'Thumb'].rotation.set(-.30,0,sign*(plank ? .205 : .255))
@@ -76,13 +88,13 @@ export function floorRig(body){
     orient(B[s+'Ankle'],rx(-2.04-.095*rise))
     orient(B[s+'HipFold'],turn(root).slerp(a,.3))
    }else legs(s,v(sign*.122,.105,.335),v(sign*.02,1,.22),rx(-1.45),rx(0))
-   arms(s,v(sign*.304,.0292,.033),v(sign*.5,-1,0),rx(-1.5),new T.Quaternion(-.445,-sign*.55,sign*.445,.55).normalize())
+   arms(s,v(sign*.304,palmHeight+.001,.033),v(sign*1.25,-1,0),rx(-1.5),new T.Quaternion(-.445,-sign*.55,sign*.445,.55).normalize())
    floorThumb(s,sign)
   }
  }
  function prone(plank,rep,f){
   const root=B.Pelvis
-  const angle=plank?1.509:1.359+.176*rep
+  const angle=plank?1.5087:1.359+.176*rep
   root.quaternion.copy(rx(angle))
   const offset=B.RThigh.position.clone().add(B.RKnee.position).add(B.RAnkle.position).applyQuaternion(root.quaternion)
   root.position.set(0,.2315-offset.y,-.795-offset.z)
@@ -95,14 +107,14 @@ export function floorRig(body){
    if(plank){
     const upper=B[s+'Arm'],lower=B[s+'Elbow']
     aim(upper,lower.position,v(sign*.055,-1,0),rx(0))
-    aim(lower,B[s+'Roll'].position.clone().add(B[s+'Hand'].position),v(-sign*.18,-.092,1),rx(-1.5))
+    aim(lower,B[s+'Roll'].position.clone().add(B[s+'Hand'].position),v(-sign*.18,-.103,1),rx(-1.5))
     orient(B[s+'Hinge'],turn(upper).slerp(turn(lower),.5))
-    orient(B[s+'Hand'],wrist)
+    orient(B[s+'Hand'],rx(.045).multiply(wrist))
     floorThumb(s,sign,true)
    }else{
     // Keep the elbow nearer the planted wrist. Counter-rotate the fingers
     // so the palm heel, thumb and fingertips share the same support plane.
-    arms(s,v(sign*.391,.044,.475),v(sign*1.6,0,-.7),rx(.1),rx(.35).multiply(wrist),true)
+    arms(s,v(sign*.391,.044*handScale,.475),v(sign*1.6,0,-.7),rx(.1),rx(.35).multiply(wrist),true)
     B[s+'Fingers'].rotation.z=sign*.544
     B[s+'Thumb'].rotation.set(-.30,0,sign*.509)
    }
@@ -116,17 +128,17 @@ export function floorRig(body){
   for(const sign of [-1,1]){
    const s=sign===-1?'R':'L'
    legs(s,v(sign*.347,.105,-.084),v(sign*(.65+.95*rep),0,1),rx(-.8*rep),q().setFromAxisAngle(v(0,1,0),sign*.49))
-   clasp(s,sign)
+   chestHands(s,sign)
   }
  }
- function clasp(s,sign){
-   const chest=turn(B.Chest)
-   const target=point(B.Chest).add(v(sign*.046,.045,.255).applyQuaternion(chest))
-   arms(s,target,v(sign*.39,-1,.06).applyQuaternion(chest),chest.clone().multiply(rx(-.7)))
-   const hand=B[s+'Hand']
-   const direction=v(sign*.028,-.14,.017).applyQuaternion(turn(hand)).normalize()
-   const up=v(-sign*.065,1,.36).normalize().applyQuaternion(chest)
-   orient(hand,q().setFromUnitVectors(direction,up).multiply(turn(hand)))
+ // Keep both hands in chest space. Roll the forearms before aligning the fingers.
+ function chestHands(s,sign){
+  const chest=turn(B.Chest)
+  const target=point(B.Chest).add(v(sign*0.037,0.012,0.235).applyQuaternion(chest))
+  const wrist=chest.clone().multiply(rx(-2.74)).multiply(q().setFromAxisAngle(v(0,0,1),-sign*0.54))
+  arms(s,target,v(sign*0.1,-1,.06).applyQuaternion(chest),chest.clone().multiply(rx(-.7)),wrist,true)
+  B[s+'Fingers'].rotation.z=sign*.49
+  B[s+'Thumb'].rotation.set(-.15,0,sign*.55)
  }
  // Both halves of the cycle use the same kinematics with mirrored supports.
  function standing(id,f){
@@ -218,7 +230,7 @@ export function floorRig(body){
    const s=sign<0?'R':'L'
    const toe=q().setFromAxisAngle(v(0,1,0),sign*.21)
    legs(s,v(sign*.495,.105,-.035),v(sign*.28,0,1),rx(-.32-.92*Math.max(0,sign*shift)),toe)
-   clasp(s,sign)
+   chestHands(s,sign)
   }
  }
  function soleHeight(a){
@@ -470,7 +482,7 @@ export function floorRig(body){
  }
  function palm(s,d,p,pole=v(d*.48,0,-1),diamond=false){
   const wrist=new T.Quaternion(-.445,-d*.55,d*.445,.55).normalize()
-  if(diamond)wrist.premultiply(q().setFromAxisAngle(v(0,1,0),-d*.39))
+  if(diamond)wrist.premultiply(q().setFromAxisAngle(v(0,1,0),-d*.33))
   arms(s,p,pole,rx(.15),wrist)
   floorThumb(s,d)
  }
@@ -520,11 +532,11 @@ export function floorRig(body){
     legs(s,foot,v(d*.24,-.84,.67),rx(angle),rx(1.117))
    }
    if(row){
-    grip(s,d,v(d*.254,.157+.325*pull,.478-.291*pull),v(d*.37,0,-1),rx(0),v(0,0,1))
+    grip(s,d,v(d*.254,.067+.09*handScale+(.415-.09*handScale)*pull,.478-.291*pull),v(d*.37,0,-1),rx(0),v(0,0,1))
    }else{
-    const width=id===44?.086:climb?.212:.266
+    const width=id===44?.1065:climb?.212:.266
     const z=pike?.343:up?.322:down?.506:.465
-    palm(s,d,v(d*width,.0292+(up?.316:0),z),v(d*(id===44?.25:.65),0,-1),id===44)
+    palm(s,d,v(d*width,palmHeight+(up?.316:0),z),v(d*(id===44?.25:.65),0,-1),id===44)
    }
   })
  }
@@ -578,10 +590,10 @@ export function floorRig(body){
     orient(B[s+'Ankle'],turn(root).multiply(rx(.31)))
    })
   }else if(id===43){
-   base(0,.439-.181*r,-.143,.04)
+   base(0,.433-.175*r,-.143,.04)
    pair((s,d)=>{
     legs(s,v(d*.148,.115,.595),v(d*.12,1,.2),rx(-1.3),rx(-.65))
-    palm(s,d,v(d*.246,.473,-.352),v(d*.39,.1,-1))
+    palm(s,d,v(d*.246,.444+palmHeight,-.352),v(d*.39,.1,-1))
    })
   }else if(id===45){
    const reach=ramp(Math.abs(wave),.04,.79)
@@ -596,7 +608,7 @@ export function floorRig(body){
     orient(B[s+'Ankle'],rx(2.28+.31*Math.sin(Math.PI*leg)-.26*leg))
     const h=point(B[s+'Arm']),b=1.57*arm
     const target=h.add(v(d*.028,-.488*Math.cos(b),.493*Math.sin(b)))
-    target.y=.0292+arm*(target.y-.0292)
+    target.y=palmHeight+arm*(target.y-palmHeight)
     palm(s,d,target,v(d*.57,0,-1))
    })
   }else{
@@ -627,7 +639,7 @@ export function floorRig(body){
     v(d*(.48-.31*back),-.83*back,1-.74*back),rx(-1.72*squat+3.04*back),rx(roll))
    const angle=2.97*lift
    const target=point(B[s+'Arm']).add(v(d*(.123+.24*Math.sin(angle)),-.474*Math.cos(angle),.074+.15*Math.sin(angle)))
-   target.lerp(v(d*.296,.0292,.459),plantHands)
+   target.lerp(v(d*.296,palmHeight,.459),plantHands)
    target.y+=.04*4*plantHands*(1-plantHands)
    palm(s,d,target)
    if(plantHands<1)B[s+'Hand'].quaternion.slerp(q(),1-ramp(plantHands,.08,.83))
@@ -735,7 +747,7 @@ export function floorRig(body){
   return core(id,f,r)
  }
  let support='L'
- return {reset,setSupport(side){support=side==='Right'?'R':'L'},pose(id,t){
+ return {reset,authoredPress,setSupport(side){support=side==='Right'?'R':'L'},pose(id,t){
   const f=(t%4)/4,rep=ramp(f,.04,.46)*(1-ramp(f,.54,.98))
   if(id>=32)return extra(id,f,rep)
   if(id>=29)return footwork(id,f)
@@ -777,7 +789,7 @@ export function floorRig(body){
     orient(B[s+'Knee'],rx(2.06))
     orient(B[s+'Patella'],rx((angle+2.06)/2))
     orient(B[s+'Ankle'],rx(1.7))
-    arms(s,v(sign*.269,.0292,.46),v(sign*.55,0,-1),rx(.1),new T.Quaternion(-.445,-sign*.55,sign*.445,.55).normalize())
+    arms(s,v(sign*.269,palmHeight,.46),v(sign*.55,0,-1),rx(.1),new T.Quaternion(-.445,-sign*.55,sign*.445,.55).normalize())
     floorThumb(s,sign)
    }else{
     const foot=wall?v(sign*.162,.105,.146):v(sign*.15,.105,.575)

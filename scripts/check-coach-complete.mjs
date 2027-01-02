@@ -38,11 +38,11 @@ for(let id=32;id<62;id++){
    }
    for(const side of ['L','R']){
     const wrist=pos(side+'Hand')
-    if([32,33,34,40,43,44].includes(id))near(wrist.y,id===32?.3452:id===43?.473:.0292,.003,'hand '+id)
+    if([32,33,34,40,43,44].includes(id))near(wrist.y,(id===32?.316:id===43?.444:0)+.02365,.003,'hand '+id)
     if([36,37,38].includes(id)){
      const center=wrist.lerp(pos(side+'Fingers'),.72)
-     near(center.y,id===38?.944:2.12,.003,'bar y')
-     near(center.z,id===38?-.305:0,.003,'bar z')
+     near(center.y,kit.children[0].position.y,.003,'bar y')
+     near(center.z,kit.children[0].position.z,.003,'bar z')
     }
    }
    if(id>=48){

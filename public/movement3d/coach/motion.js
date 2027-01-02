@@ -248,8 +248,14 @@ export async function rig(buffer){
    if(!ids.length)continue
    // Positions for the wide press are owned by the palm corrective.
    if(press&&name==='Hand'&&!g.active)continue
-   qa.setFromRotationMatrix(mat.fromArray(m,16*a))
-   qb.setFromRotationMatrix(mat.fromArray(m,16*b))
+   // Hand scaling affects the skin, but wrist volume depends on rotation alone.
+   const scaled=name==='Hand'
+   mat.fromArray(m,16*a)
+   if(scaled)mat.extractRotation(mat)
+   qa.setFromRotationMatrix(mat)
+   mat.fromArray(m,16*b)
+   if(scaled)mat.extractRotation(mat)
+   qb.setFromRotationMatrix(mat)
    qa.invert().multiply(qb).normalize()
    const loss=Math.max(0,1-qa.w*qa.w)
    const height=bones[joint].matrixWorld.elements[13]
@@ -287,7 +293,10 @@ export async function rig(buffer){
    if(index<3)act[index].play()
    key=index
   }
-  if(index<3)mixer.setTime(t)
+  if(index<3){
+   mixer.setTime(t)
+   if(changed||index===1)floor.authoredPress(index===1)
+  }
   else {floor.reset();floor.pose(index,t)}
   scene.updateMatrixWorld(true);body.skeleton.update()
   const current=body.skeleton.boneMatrices
