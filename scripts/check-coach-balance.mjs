@@ -62,3 +62,19 @@ for(const id of [17,18,19,20,21]){
   console.log(id,side,{low,drift,jump,ground,gap})
  }
 }
+// Only test lateral tracking under load. The swinging leg may move
+// freely while stepping out or returning to the starting stance.
+for(const id of [17,20,57]){
+ let samples=0
+ for(let j=0;j<=256;j++){
+  s.frame(id,j/64)
+  const rear=j%256<128?'L':'R'
+  const knee=pos(rear+'Knee'),ankle=pos(rear+'Ankle')
+  if(knee.y>=.33)continue
+  samples++
+  const outward=(knee.x-ankle.x)*(rear==='L'?1:-1)
+  assert(outward<.005&&outward>-.025,'rear knee tracking '+id+' '+j)
+ }
+ assert(samples>32)
+ console.log(id,'loaded rear knee samples',samples)
+}
