@@ -2,11 +2,12 @@ import * as T from '../assets/three.module.js'
 const v=(...args)=>new T.Vector3(...args)
 const q=()=>new T.Quaternion()
 const rx=a=>q().setFromAxisAngle(v(1,0,0),a)
+// Three updates the queried bone and its parent chain on these reads.
+// The scene updates all descendants once after the complete IK solve.
 const point=b=>b.getWorldPosition(v())
 const turn=b=>b.getWorldQuaternion(q())
 function orient(b,r){
  b.quaternion.copy(turn(b.parent).invert().multiply(r))
- b.updateMatrixWorld(true)
 }
 function aim(b,rest,dir,basis){
  const start=rest.clone().normalize().applyQuaternion(basis)
@@ -65,10 +66,8 @@ export function floorRig(body){
   B.Chest.rotation.x=.19*rise
   B.Neck.rotation.x=-.35+.63*rise
   root.position.set(0,0,0)
-  root.updateMatrixWorld(true)
   const shoulder=point(B.RArm)
   root.position.set(0,.14-shoulder.y,-.436-shoulder.z)
-  root.updateMatrixWorld(true)
   for(const sign of [-1,1]){
    const s=sign===-1?'R':'L'
    if(single&&s!==side){
@@ -89,7 +88,6 @@ export function floorRig(body){
   root.position.set(0,.2315-offset.y,-.795-offset.z)
   B.Neck.rotation.x=-.048
   if(plank)B.Neck.rotation.x+=.01*Math.sin(2*Math.PI*f)
-  root.updateMatrixWorld(true)
   for(const sign of [-1,1]){
    const s=sign===-1?'R':'L'
    orient(B[s+'Ankle'],rx(1.117))
@@ -115,7 +113,6 @@ export function floorRig(body){
   root.position.set(0,.893-.365*rep,-.036-.06*rep)
   root.quaternion.copy(rx(.055+.335*rep))
   B.Neck.rotation.x=-.27*rep
-  root.updateMatrixWorld(true)
   for(const sign of [-1,1]){
    const s=sign===-1?'R':'L'
    legs(s,v(sign*.347,.105,-.084),v(sign*(.65+.95*rep),0,1),rx(-.8*rep),q().setFromAxisAngle(v(0,1,0),sign*.49))
@@ -151,7 +148,6 @@ export function floorRig(body){
   B.Chest.rotation.y=march?-.23*shift:sway?.13*Math.sin(phase-.55):0
   B.Neck.rotation.z=-bend*.33
   B.Neck.rotation.y=march?.1*shift:0
-  root.updateMatrixWorld(true)
   for(const sign of [-1,1]){
    const s=sign<0?'R':'L',active=sign===side
    const foot=v(sign*width,.105,-.025)
@@ -213,13 +209,11 @@ export function floorRig(body){
   const dx=.292*shift,dz=-.035-.20*load
   root.rotation.set(.08+.47*load,0,-.085*shift)
   root.position.set(dx,.86,dz)
-  root.updateMatrixWorld(true)
   const hip=point(B[shift>0?'RThigh':'LThigh'])
   const horizontal=(hip.x+(shift>0?.495:-.495))**2+(hip.z+.035)**2
   const limit=.105+Math.sqrt(.845**2-horizontal)-hip.y+.86
   root.position.y=Math.min(.835-.255*load,limit)
   B.Neck.rotation.x=-.32*load
-  root.updateMatrixWorld(true)
   for(const sign of [-1,1]){
    const s=sign<0?'R':'L'
    const toe=q().setFromAxisAngle(v(0,1,0),sign*.21)
@@ -250,7 +244,6 @@ export function floorRig(body){
   root.position.set(lead*shift,y,z)
   root.rotation.set(.04+(fixed?.32:.11)*bend+.045*swing,lead*.045*swing,0)
   B.Neck.rotation.x=-.09*bend
-  root.updateMatrixWorld(true)
   for(const sign of [-1,1]){
    const s=sign<0?'R':'L',front=sign===lead
    const foot=v(sign*.122,.105,fixed?.365:.445)
@@ -297,7 +290,6 @@ export function floorRig(body){
   root.position.set(sign*.105,.928-.124*rep,-.058-.162*rep)
   root.rotation.set(lean,0,0)
   B.Neck.rotation.x=-.12*rep
-  root.updateMatrixWorld(true)
   for(const dir of [-1,1]){
    const s=dir<0?'R':'L'
    if(dir===sign){
@@ -323,7 +315,6 @@ export function floorRig(body){
   root.rotation.set(kick?.108:.055,.095*wave,.027*wave)
   B.Chest.rotation.y=-.238*wave
   B.Neck.rotation.set(-.05,.105*wave,0)
-  root.updateMatrixWorld(true)
   for(const sign of [-1,1]){
    const s=sign<0?'R':'L',swing=sign*wave
    const lift=ramp(-swing,-.22,.99)
@@ -371,7 +362,6 @@ export function floorRig(body){
    B.Chest.rotation.z=-half*.18*bend
    B.Neck.rotation.z=half*.15*bend
   }
-  root.updateMatrixWorld(true)
   for(const sign of [-1,1]){
    const s=sign<0?'R':'L'
    const roll=jack?.248*ramp(u,0,.46):0
@@ -425,7 +415,6 @@ export function floorRig(body){
   B.Spine.rotation.y=.28*twist
   B.Chest.rotation.y=.28*twist
   B.Neck.rotation.set(-.045,.15-twist,0)
-  root.updateMatrixWorld(true)
   for(const sign of [-1,1]){
    const s=sign<0?'R':'L',strike=sign===side?hit:0,load=sign===side?dip:0
    plant(s,sign,sign*.18,sign*.173-.03,sign<0?.08+.32*strike:0,0,.16)
@@ -453,7 +442,6 @@ export function floorRig(body){
   root.position.set(x,y,step?-.06:ski?-.133+.111*reach:-.293+.261*reach)
   root.rotation.set(step?.085:ski?.34-.23*reach:.69-.65*reach,0,ski?travel*.094:0)
   B.Neck.rotation.x=-root.rotation.x*.7
-  root.updateMatrixWorld(true)
   for(const sign of [-1,1]){
    const s=sign<0?'R':'L'
    const move=sign===side?ramp(beat,.51,.95):ramp(beat,.05,.49)
@@ -479,7 +467,6 @@ export function floorRig(body){
  function base(x,y,z,angle=0,yaw=0){
   B.Pelvis.position.set(x,y,z)
   B.Pelvis.rotation.set(angle,yaw,0,'YXZ')
-  B.Pelvis.updateMatrixWorld(true)
  }
  function palm(s,d,p,pole=v(d*.48,0,-1),diamond=false){
   const wrist=new T.Quaternion(-.445,-d*.55,d*.445,.55).normalize()
@@ -508,17 +495,14 @@ export function floorRig(body){
   const offset=B.RThigh.position.clone().add(B.RKnee.position).add(B.RAnkle.position).applyQuaternion(root.quaternion)
   root.position.set(0,.2315+(down?.21:0)-offset.y,(pike?-.59:-.795)-offset.z)
   B.Neck.rotation.x=pike?.52:-.045
-  root.updateMatrixWorld(true)
   if(climb){
    root.rotation.x=1.54
    root.position.set(0,.49,-.026)
-   root.updateMatrixWorld(true)
   }
   if(pike){
    root.rotation.x=2.43+.174*r
    root.position.set(0,.838-.034*r,-.081+.076*r)
    B.Neck.rotation.x=-.26
-   root.updateMatrixWorld(true)
   }
   pair((s,d)=>{
    if(pike)legs(s,v(d*.145,.2315,-.59),v(d*.1,-.51,1),rx(.76),rx(1.117))
@@ -584,7 +568,6 @@ export function floorRig(body){
    const root=B.Pelvis
    root.rotation.set(-.175+.002*wave,-side*Math.PI/2,-side*Math.PI/2,'XYZ')
    root.position.set(0,.379,-.05)
-   root.updateMatrixWorld(true)
    pair((s,d)=>{
     const u=B[s+'Arm'],e=B[s+'Elbow'],below=d===side
     const direction=v(0,below?-1:1,0)
@@ -788,7 +771,6 @@ export function floorRig(body){
    B.Neck.rotation.x=.14*curl
    B.Head.rotation.x=.06*curl
   }
-  root.updateMatrixWorld(true)
   for(const sign of [-1,1]){
    const s=sign===-1?'R':'L'
    if(kneel){

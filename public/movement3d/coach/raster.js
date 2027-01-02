@@ -13,9 +13,13 @@ for(let i=0;i<p.length;i+=3){
  v[i]=w/2+(c*x-s*z)*zoom;v[i+1]=h/2-(d*y-b*f)*zoom;v[i+2]=-d*f-b*y
 }
  for(let t=0;t<ix.length;t+=3){
- let i=ix[t]*3,j=ix[t+1]*3,k=ix[t+2]*3,x=v[i],y=v[i+1],X=v[j],Y=v[j+1],u=v[k],l=v[k+1]
- let left=Math.max(0,Math.ceil(Math.min(x,X,u))),right=Math.min(w-1,Math.floor(Math.max(x,X,u))),top=Math.max(0,Math.ceil(Math.min(y,Y,l))),bottom=Math.min(h-1,Math.floor(Math.max(y,Y,l)))
- if(right<left||bottom<top)continue
+ let i=ix[t]*3,j=ix[t+1]*3,k=ix[t+2]*3,y=v[i+1],Y=v[j+1],l=v[k+1]
+ // Most projected triangles never cross a pixel row. Reject these before reading X.
+ let top=Math.max(0,Math.ceil(Math.min(y,Y,l))),bottom=Math.min(h-1,Math.floor(Math.max(y,Y,l)))
+ if(bottom<top)continue
+ let x=v[i],X=v[j],u=v[k]
+ let left=Math.max(0,Math.ceil(Math.min(x,X,u))),right=Math.min(w-1,Math.floor(Math.max(x,X,u)))
+ if(right<left)continue
  let dx=X-x,dy=Y-y,du=u-x,dv=l-y,det=dx*dv-dy*du
  if(Math.abs(det)<1e-7)continue
  for(let row=top;row<=bottom;row++)for(let col=left;col<=right;col++){

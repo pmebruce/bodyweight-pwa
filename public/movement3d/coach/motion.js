@@ -20,13 +20,10 @@ export async function rig(buffer){
   if(!ankleMap){
    // Build the ankle map once, before any pose changes vertex heights.
    const offsets=[],values=[],target=[]
-   for(let i=0;i<position.count;i++){
+   for(const i of ankleIds){
     const y=position.getY(i)
     if(y<=.062||y>=.27)continue
     const k=i*4
-    const a=body.skeleton.bones[skinIndex.array[k]]
-    const b=body.skeleton.bones[skinIndex.array[k+1]]
-    if(!a.name.endsWith('Knee')||!b.name.endsWith('Ankle'))continue
     const u=T.MathUtils.smoothstep(y,.066,.157)
     const w=Math.round(255*u)
     if(weights[k]===w)continue
@@ -51,28 +48,27 @@ export async function rig(buffer){
  // even when the whole skeleton is horizontal or rotated in world space.
  const knees=['L','R'].map(side=>{
   const bone=name=>body.skeleton.bones.find(b=>b.name===side+name)
-  return {hip:bone('Thigh'),knee:bone('Knee'),ankle:bone('Ankle'),last:0,deep:0}
+  return {candidates:[],hip:bone('Thigh'),knee:bone('Knee'),ankle:bone('Ankle'),last:0,deep:0}
  })
  function prepareKnee(leg){
-  const offsets=[],z0=[],dz=[],fill=[],w0=[],dw=[]
+  const size=leg.candidates.length
+  const offsets=new Uint32Array(size),w0=new Uint8Array(size)
+  const z0=new Float32Array(size),dz=new Float32Array(size),fill=new Float32Array(size),dw=new Float32Array(size)
   const {smoothstep,clamp}=T.MathUtils
-  for(let i=0;i<position.count;i++){
-   const y=position.getY(i),z=position.getZ(i)
-   if(y<.34||y>.8||z>=-.018)continue
+  for(let j=0;j<size;j++){
+   const i=leg.candidates[j],y=position.getY(i),z=position.getZ(i)
    const k=i*4,second=body.skeleton.bones[skinIndex.array[k+1]]
-   if(second!==leg.hip&&second!==leg.knee&&second.name!==leg.hip.name[0]+'Patella')continue
    const rear=smoothstep(-z,.018,.089),w=skinWeight.array[k]
    const blend=second===leg.hip?w/255:second===leg.knee?
     clamp((y-.418)/.14,0,1):clamp((y-.558)/.13,0,1)
-   const bell=(center,width)=>Math.exp(-(((y-center)/width)**2))
-   offsets.push(i);z0.push(z);w0.push(w)
-   dz.push(rear*(.021*bell(.566,.084)-.009*bell(.667,.051)))
-   fill.push(rear*(.027*bell(.552,.10)+.011*bell(.648,.069)))
-   dw.push((255*blend-w)*rear)
+   offsets[j]=i;z0[j]=z;w0[j]=w
+   dz[j]=rear*(.021*bell(y,.566,.084)-.009*bell(y,.667,.051))
+   fill[j]=rear*(.027*bell(y,.552,.10)+.011*bell(y,.648,.069))
+   dw[j]=(255*blend-w)*rear
   }
-  Object.assign(leg,{offsets:Uint32Array.from(offsets),z0:Float32Array.from(z0),
-   dz:Float32Array.from(dz),fill:Float32Array.from(fill),w0:Uint8Array.from(w0),dw:Float32Array.from(dw)})
+  Object.assign(leg,{offsets,z0,dz,fill,w0,dw,candidates:null})
  }
+ function bell(y,center,width){return Math.exp(-(((y-center)/width)**2))}
  const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3()
  function shapeKnees(){
   let moved=false,reweighted=false
@@ -120,39 +116,42 @@ export async function rig(buffer){
   if(active===!!palm)return
   const weights=skinWeight.array
   if(active){
-   const offsets=[],original=[],xs=[]
+   const offsets=palmIds,original=new Uint8Array(offsets.length),xs=new Float32Array(offsets.length)
    const {smoothstep}=T.MathUtils
-   const ns=[],n=new T.Vector3()
-   function pressOffset(part,x,y){
-    const outer=1-smoothstep(Math.abs(x),.394,.428)
-    const heel=.018*Math.exp(-(((y-.949)/.023)**2))*outer
-    const arch=.013*(1-smoothstep(y,.906,.968))*(1-outer)
-    const taper=smoothstep(y,.86,.905)*(1-smoothstep(y,.985,1.025))
+   const ns=new Float32Array(offsets.length*3),n=new T.Vector3()
+   // The transverse profile is flat away from the two transition bands.
+   // Interior finger vertices only need knuckle flexion.
+   function outer(x){return 1-smoothstep(Math.abs(x),.394,.428)}
+   function pressOffset(part,u,y){
+    if(part==='Thumb')return .007*smoothstep(y,.873,.923)
     const knuckle=.0054*smoothstep(y,.797,.819)*(1-smoothstep(y,.872,.908))
-    return part==='Thumb' ? .007*smoothstep(y,.873,.923):knuckle*(part==='Roll'?1-outer:1)+(heel+arch)*taper
+    if(y<=.86)return knuckle*(part==='Roll'?1-u:1)
+    const heel=.018*Math.exp(-(((y-.949)/.023)**2))*u
+    const arch=.013*(1-smoothstep(y,.906,.968))*(1-u)
+    const taper=smoothstep(y,.86,.905)*(1-smoothstep(y,.985,1.025))
+    return knuckle*(part==='Roll'?1-u:1)+(heel+arch)*taper
    }
-   for(let i=0;i<position.count;i++){
-    const k=i*4
-    const y=position.getY(i)
-    if(y<=.79||y>=1.025)continue
-    const part=body.skeleton.bones[skinIndex.array[k]].name.slice(1)
-    if(!['Roll','Hand','Fingers','Tips','Thumb'].includes(part))continue
+   for(let j=0;j<offsets.length;j++){
+    const i=offsets[j],k=i*4,y=position.getY(i)
+    const part=parts[skinIndex.array[k]]
     const w=part==='Roll'?Math.round(255*smoothstep(y,.936,.982)):weights[k]
-    const x=position.getX(i),shift=pressOffset(part,x,y)
+    const x=position.getX(i),u=outer(x),shift=pressOffset(part,u,y)
     // Inverse transpose of the local deformation. Sample the slope at +/- 1 mm.
-    const dx=(pressOffset(part,x+.001,y)-pressOffset(part,x-.001,y))*Math.sign(x)*500
-    const dy=(pressOffset(part,x,y+.001)-pressOffset(part,x,y-.001))*Math.sign(x)*500
+    const flat=part==='Thumb'||Math.abs(x)>=.429||Math.abs(x)<=.393
+    const dx=flat?0:
+     (pressOffset(part,outer(x+.001),y)-pressOffset(part,outer(x-.001),y))*Math.sign(x)*500
+    const dy=(pressOffset(part,u,y+.001)-pressOffset(part,u,y-.001))*Math.sign(x)*500
     n.fromBufferAttribute(normal,i)
-    ns.push(n.x,n.y,n.z)
+    n.toArray(ns,3*j)
     n.x/=1-dx
     n.y+=dy*n.x
     n.normalize()
     normal.setXYZ(i,n.x,n.y,n.z)
     position.setX(i,x-Math.sign(x)*shift)
-    offsets.push(i);original.push(weights[k]);xs.push(x)
+    original[j]=weights[k];xs[j]=x
     weights[k]=w;weights[k+1]=255-w
    }
-   palm={ns:Float32Array.from(ns),offsets:Uint32Array.from(offsets),original:Uint8Array.from(original),xs:Float32Array.from(xs)}
+   palm={ns,offsets,original,xs}
   }else{
    const {offsets,original,xs}=palm
    offsets.forEach((i,j)=>{
@@ -180,34 +179,64 @@ export async function rig(buffer){
  }
  const skeleton=body.skeleton,bones=skeleton.bones
  const rest=bones.map((_,i)=>new T.Vector3().setFromMatrixPosition(skeleton.boneInverses[i].clone().invert()))
+ // Partition by bone pair in one mesh pass. Do not scan the entire body
+ // separately for each ankle, knee or hand. The lists store indices only.
+ const parts=bones.map(b=>b.name.slice(1))
+ const ankleIds=[],palmIds=[]
  const groups=[]
  function prepareVolume(){
-  const pairs=new Map()
+  let twoBones=true
+  const pairs=new Array(bones.length*bones.length)
+  const index=skinIndex.array,weights=skinWeight.array,xyz=position.array
   for(let i=0;i<position.count;i++){
-   const k=i*4,a=skinIndex.array[k],b=skinIndex.array[k+1]
+   const k=i*4,a=index[k],b=index[k+1]
+   if(weights[k+2]||weights[k+3])twoBones=false
    const key=a*bones.length+b
-   if(!pairs.has(key)){
+   if(pairs[key]===undefined){
     const joint=bones[a].parent===bones[b]?a:b
     const name=bones[joint].name.replace(/^[LR](?=[A-Z])/,'')
     const profile=profiles[name]
-    if(!profile){pairs.set(key,null);continue}
-    const [start,gain,limit]=profile
-    const group={a,b,joint,name,gain,limit,lo:Math.sin(start*Math.PI/360)**2,ids:[],active:false}
-    pairs.set(key,group)
-    groups.push(group)
+    const knee=knees.find(leg=>bones[b]===leg.hip||bones[b]===leg.knee||bones[b].name===leg.hip.name[0]+'Patella')
+    const palm=['Roll','Hand','Fingers','Tips','Thumb'].includes(parts[a])
+    const ankle=parts[a]==='Knee'&&parts[b]==='Ankle'
+    pairs[key]={knee,palm,ankle}
+    if(profile){
+     const [start,gain,limit]=profile
+     const group={a,b,joint,name,gain,limit,lo:Math.sin(start*Math.PI/360)**2,ids:[],active:false}
+     pairs[key].group=group
+     groups.push(group)
+    }
    }
-   const g=pairs.get(key)
+   const pair=pairs[key],g=pair.group,y=xyz[3*i+1]
+   if(pair.knee&&y>=.34&&y<=.8&&xyz[3*i+2]<-.018)pair.knee.candidates.push(i)
+   if(pair.palm&&y>.79&&y<1.025)palmIds.push(i)
+   if(pair.ankle&&y>.062&&y<.27)ankleIds.push(i)
    if(!g)continue
    // Knee contour and floor contact have independent corrective shapes.
    if(g.name==='Ankle'){
-    if(position.getY(i)<.088||position.getY(i)>.24)continue
-   }else if(!skinWeight.array[k]||!skinWeight.array[k+1])continue
+    if(xyz[i*3+1]<.088||xyz[i*3+1]>.24)continue
+   }else if(!weights[k]||!weights[k+1])continue
    g.ids.push(i)
+  }
+  // Three normally samples four matrices per vertex. With verified zero
+  // Z/W weights, compile out those texture reads. Preserve Three's own
+  // position, normal, tangent and bind-matrix math and all lighting.
+  if(twoBones){
+   const chunk=T.ShaderChunk.skinbase_vertex
+    .replace('getBoneMatrix( skinIndex.z )','mat4( 0.0 )')
+    .replace('getBoneMatrix( skinIndex.w )','mat4( 0.0 )')
+   body.material.onBeforeCompile=shader=>{
+    shader.vertexShader=shader.vertexShader.replace('#include <skinbase_vertex>',chunk)
+   }
   }
   for(const g of groups){
    g.ids=Uint32Array.from(g.ids)
    g.base=new Float32Array(g.ids.length*3)
-   g.ids.forEach((i,j)=>g.base.set(position.array.subarray(i*3,i*3+3),j*3))
+   const {ids,base}=g
+   for(let j=0,h=0;j<ids.length;j++,h+=3){
+    const i=ids[j]*3
+    base[h]=xyz[i];base[h+1]=xyz[i+1];base[h+2]=xyz[i+2]
+   }
   }
  }
  const qa=new T.Quaternion(),qb=new T.Quaternion(),mat=new T.Matrix4()
@@ -283,16 +312,30 @@ export async function rig(buffer){
  prepareVolume()
  // The software renderer owns its buffers. WebGL only needs the skeleton.
  function skinInto(data){
- const m=body.skeleton.boneMatrices,p=position.array,n=normal.array,w=skinWeight.array,id=skinIndex.array
- for(let i=0,l=0;i<p.length;i+=3,l+=4){
- const a=id[l]*16,b=id[l+1]*16,f=w[l+1]/255,g=1-f
- for(let j=0;j<3;j++){
- const u=a+j,v=b+j,x=m[u]*g+m[v]*f,y=m[u+4]*g+m[v+4]*f,z=m[u+8]*g+m[v+8]*f
- data.p[i+j]=p[i]*x+p[i+1]*y+p[i+2]*z+m[u+12]*g+m[v+12]*f
- data.n[i+j]=n[i]*x+n[i+1]*y+n[i+2]*z
- }
- }
- return data
+  const m=body.skeleton.boneMatrices,p=position.array,n=normal.array
+  const w=skinWeight.array,id=skinIndex.array,out=data.p,norm=data.n
+  // Each vertex in this asset has at most two influences. Keep the
+  // original operation order for exact agreement at triangle edges.
+  for(let i=0,l=0;i<p.length;i+=3,l+=4){
+   const weight=w[l+1],a=id[l]*16,b=id[l+1]*16
+   const px=p[i],py=p[i+1],pz=p[i+2],nx=n[i],ny=n[i+1],nz=n[i+2]
+   if(weight===0||weight===255){
+    const k=weight?b:a
+    for(let j=0;j<3;j++){
+     const u=k+j,x=m[u],y=m[u+4],z=m[u+8]
+     out[i+j]=px*x+py*y+pz*z+m[u+12]
+     norm[i+j]=nx*x+ny*y+nz*z
+    }
+   }else{
+    const f=weight/255,g=1-f
+    for(let j=0;j<3;j++){
+     const u=a+j,v=b+j,x=m[u]*g+m[v]*f,y=m[u+4]*g+m[v+4]*f,z=m[u+8]*g+m[v+8]*f
+     out[i+j]=px*x+py*y+pz*z+m[u+12]*g+m[v+12]*f
+     norm[i+j]=nx*x+ny*y+nz*z
+    }
+   }
+  }
+  return data
  }
  body.frustumCulled=false
  return {scene,body,pose,setSupport:floor.setSupport,skinInto,animations}
