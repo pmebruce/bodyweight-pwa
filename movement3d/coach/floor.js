@@ -273,6 +273,13 @@ export function floorRig(body){
    if(fixed&&!front){
     const hip=point(B[s+'Thigh'])
     pole=v(0,foot.z-hip.z,hip.y-foot.y)
+   }else if(!front){
+    // Blend towards the sagittal plane only as the rear knee descends.
+    // Keep a small outward component so the knee tracks near the rear foot.
+    const hip=point(B[s+'Thigh'])
+    const down=v(0,foot.z-hip.z,hip.y-foot.y).normalize()
+    down.x=sign*.125
+    pole.lerp(down,bend)
    }
    legs(s,foot,pole,rx(front?-.16-1.14*bend-.47*swing:.2),ankle)
    hipHand(s,sign)
